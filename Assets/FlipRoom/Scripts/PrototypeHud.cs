@@ -1,0 +1,70 @@
+using UnityEngine;
+
+namespace FlipRoom
+{
+    /// <summary>
+    /// Bare-bones IMGUI HUD for the prototype: crosshair, flip counter, gravity direction,
+    /// controls and the clear message. To be replaced by the real UI in M4.
+    /// </summary>
+    public class PrototypeHud : MonoBehaviour
+    {
+        [SerializeField] private LevelManager level;
+        [SerializeField] private PlayerController player;
+        [SerializeField] private GravityGun gun;
+
+        private static readonly Color Ready = new Color(0.35f, 0.7f, 1f);
+        private static readonly Color Waiting = new Color(0.55f, 0.6f, 0.7f);
+
+        private GUIStyle crosshair;
+        private GUIStyle text;
+        private GUIStyle banner;
+
+        private void OnGUI()
+        {
+            EnsureStyles();
+            float w = Screen.width, h = Screen.height;
+
+            // Crosshair: blue when a flip is ready, grey-blue when aiming at a surface mid-air.
+            crosshair.normal.textColor = gun.Ready ? Ready : gun.Target != null ? Waiting : Color.white;
+            GUI.Label(new Rect(w / 2f - 20f, h / 2f - 20f, 40f, 40f), "+", crosshair);
+
+            string info =
+                $"레벨 {level.LevelNumber}/{Mathf.Max(level.LevelCount, level.LevelNumber)} · {level.LevelName}\n" +
+                $"중력 전환: {level.Flips}회  (목표 {level.TargetFlips}회)\n" +
+                $"중력 방향: {GravityManager.Describe(GravityManager.Instance.Direction)}\n" +
+                $"시간: {level.ElapsedTime:0.0}초";
+            GUI.Box(new Rect(16f, 16f, 300f, 98f), GUIContent.none);
+            GUI.Label(new Rect(28f, 22f, 280f, 92f), info, text);
+
+            const string controls = "WASD 이동 · Space 점프 · 우클릭 중력 전환 · R 다시 시작 · Esc 마우스 해제 · 빨간색 = 위험";
+            GUI.Label(new Rect(16f, h - 36f, w - 32f, 24f), controls, text);
+
+            if (Cursor.lockState != CursorLockMode.Locked && !level.Completed)
+            {
+                GUI.Label(new Rect(0f, h / 2f + 40f, w, 30f), "클릭해서 계속하기", banner);
+            }
+
+            if (level.Completed)
+            {
+                string stars = new string('★', level.Stars) + new string('☆', 3 - level.Stars);
+                string next = level.HasNextLevel
+                    ? "Enter: 다음 레벨 · R: 다시 하기"
+                    : "모든 레벨 클리어!\nEnter: 처음부터 · R: 다시 하기";
+                string message = $"클리어!  {stars}\n전환 {level.Flips}회 · {level.ElapsedTime:0.0}초\n{next}";
+                float boxH = level.HasNextLevel ? 110f : 140f;
+                GUI.Box(new Rect(w / 2f - 220f, h / 2f - 130f, 440f, boxH), GUIContent.none);
+                GUI.Label(new Rect(w / 2f - 220f, h / 2f - 128f, 440f, boxH - 4f), message, banner);
+            }
+        }
+
+        private void EnsureStyles()
+        {
+            if (crosshair != null) return;
+            crosshair = new GUIStyle(GUI.skin.label) { fontSize = 28, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            text = new GUIStyle(GUI.skin.label) { fontSize = 15 };
+            text.normal.textColor = Color.white;
+            banner = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            banner.normal.textColor = Color.white;
+        }
+    }
+}

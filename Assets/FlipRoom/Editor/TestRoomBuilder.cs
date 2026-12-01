@@ -1,0 +1,543 @@
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace FlipRoom.EditorTools
+{
+    /// <summary>
+    /// Builds all levels automatically when any of them is missing, so Play works
+    /// without going through the menu. Waits until play mode has been exited.
+    /// </summary>
+    [InitializeOnLoad]
+    internal static class TestRoomAutoSetup
+    {
+        static TestRoomAutoSetup()
+        {
+            EditorApplication.delayCall += TryBuild;
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state == PlayModeStateChange.EnteredEditMode) EditorApplication.delayCall += TryBuild;
+            };
+        }
+
+        private static void TryBuild()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
+            if (LevelBuilder.AllLevelsExist) return;
+            LevelBuilder.BuildAll();
+        }
+    }
+
+    /// <summary>
+    /// Menu: Flip Room > Build All Levels.
+    /// Builds every prototype level as its own scene and puts them, in order, at the
+    /// start of Build Settings so "next level" can load them by index.
+    /// White = flippable, grey = not flippable, red = hazard (restarts), green = exit.
+    /// </summary>
+    public static class LevelBuilder
+    {
+        private const string Root = "Assets/FlipRoom";
+        private const string SceneDir = Root + "/Scenes";
+        private const string MaterialDir = Root + "/Materials";
+        private const string OldTestRoomPath = SceneDir + "/M1_TestRoom.unity";
+
+        private const int IgnoreRaycastLayer = 2;
+
+        private sealed class LevelDef
+        {
+            public string File;
+            public string Name;
+            public int TargetFlips;
+            public System.Action<Room> Layout;
+        }
+
+        private static readonly LevelDef[] Levels =
+        {
+            new LevelDef { File = "Level01_WallClimb", Name = "벽 오르기", TargetFlips = 1, Layout = WallClimb },
+            new LevelDef { File = "Level02_Pit", Name = "구덩이 건너기", TargetFlips = 2, Layout = Pit },
+            new LevelDef { File = "Level03_CeilingBridge", Name = "천장 다리", TargetFlips = 2, Layout = CeilingBridge },
+            new LevelDef { File = "Level04_LongHall", Name = "긴 복도", TargetFlips = 3, Layout = LongHall },
+            new LevelDef { File = "Level05_Tower", Name = "탑", TargetFlips = 2, Layout = Tower },
+            new LevelDef { File = "Level06_HangingExit", Name = "매달린 출구", TargetFlips = 2, Layout = HangingExit },
+            new LevelDef { File = "Level07_Zigzag", Name = "지그재그", TargetFlips = 3, Layout = Zigzag },
+            new LevelDef { File = "Level08_FinalTest", Name = "마지막 시험", TargetFlips = 4, Layout = FinalTest },
+        };
+
+        private static string PathOf(LevelDef level) => $"{SceneDir}/{level.File}.unity";
+
+        internal static bool AllLevelsExist =>
+            Levels.All(l => AssetDatabase.LoadAssetAtPath<SceneAsset>(PathOf(l)) != null);
+
+        [MenuItem("Flip Room/Build All Levels")]
+        public static void BuildAll()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+
+            EnsureFolder(Root, "Scenes");
+            EnsureFolder(Root, "Materials");
+
+            var materials = new Palette
+            {
+                White = GetOrCreateMaterial("Flippable", new Color(0.92f, 0.92f, 0.9f)),
+                Grey = GetOrCreateMaterial("Locked", new Color(0.28f, 0.29f, 0.32f)),
+                Green = GetOrCreateMaterial("Exit", new Color(0.2f, 0.85f, 0.4f), new Color(0.1f, 0.9f, 0.35f) * 1.5f),
+                Red = GetOrCreateMaterial("Hazard", new Color(0.9f, 0.15f, 0.1f), new Color(1f, 0.12f, 0.05f) * 1.3f),
+            };
+
+            foreach (var level in Levels) BuildLevel(level, materials);
+
+            UpdateBuildSettings();
+
+            // The single M1 test room is now level 2; drop the old copy.
+            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(OldTestRoomPath) != null)
+            {
+                AssetDatabase.MoveAssetToTrash(OldTestRoomPath);
+            }
+
+            EditorSceneManager.OpenScene(PathOf(Levels[0]));
+            Debug.Log($"[FlipRoom] Built {Levels.Length} levels. Level 1 is open. Press Play to try it.");
+        }
+
+        // ───────────────────────── Levels ─────────────────────────
+
+        /// <summary>
+        /// Level 1 (1 flip): a tall shaft. Flip onto the white +X wall, walk up it around
+        /// the red band, and reach the exit near the top.
+        /// </summary>
+        private static void WallClimb(Room r)
+        {
+            r.PlayerStart = new Vector3(-2f, -3.1f, -2f);
+            r.PlayArea = new Bounds(new Vector3(0f, 4f, 0f), new Vector3(8f, 16f, 8f));
+
+            r.Solid("Floor", new Vector3(0f, -4.5f, 0f), new Vector3(8f, 1f, 8f), false);
+            r.Solid("Ceiling", new Vector3(0f, 12.5f, 0f), new Vector3(8f, 1f, 8f), false);
+            r.Solid("Wall +X", new Vector3(4.5f, 4f, 0f), new Vector3(1f, 18f, 10f), true);
+            r.Solid("Wall -X", new Vector3(-4.5f, 4f, 0f), new Vector3(1f, 18f, 10f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 4f, -4.5f), new Vector3(8f, 18f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 4f, 4.5f), new Vector3(8f, 18f, 1f), false);
+
+            // Leaves a 2 m gap at z = 2..4 to walk through.
+            r.Lava("Hazard Band", new Vector3(3.25f, 4f, -1f), new Vector3(1.5f, 2f, 6f));
+
+            r.Exit(new Vector3(4f, 9f, 0f), Vector3.left);
+
+            r.Lamp(new Vector3(0f, 0f, 0f));
+            r.Lamp(new Vector3(0f, 8f, 0f));
+        }
+
+        /// <summary>
+        /// Level 2 (2 flips, the original M1 room): flip onto the +X wall, walk past the pit,
+        /// flip onto the white ceiling patch and walk into the exit.
+        /// </summary>
+        private static void Pit(Room r)
+        {
+            r.PlayerStart = new Vector3(0f, -3.1f, -12f);
+            r.PlayArea = new Bounds(Vector3.zero, new Vector3(8f, 8f, 30f));
+
+            r.Solid("Floor Near", new Vector3(0f, -4.5f, -9f), new Vector3(8f, 1f, 12f), true);
+            r.Solid("Floor Far", new Vector3(0f, -4.5f, 9f), new Vector3(8f, 1f, 12f), true);
+            r.Solid("Ceiling Near", new Vector3(0f, 4.5f, -9f), new Vector3(8f, 1f, 12f), false);
+            r.Solid("Ceiling Middle Far", new Vector3(0f, 4.5f, 5.5f), new Vector3(8f, 1f, 5f), false);
+            r.Solid("Ceiling Exit Patch", new Vector3(0f, 4.5f, 11.5f), new Vector3(8f, 1f, 7f), true);
+            r.Solid("Wall +X", new Vector3(4.5f, 0f, 0f), new Vector3(1f, 10f, 32f), true);
+            r.Solid("Wall -X", new Vector3(-4.5f, 0f, 0f), new Vector3(1f, 10f, 32f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -15.5f), new Vector3(8f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 15.5f), new Vector3(8f, 10f, 1f), false);
+            r.Solid("Step", new Vector3(-2f, -3.5f, -9f), new Vector3(2f, 1f, 2f), false);
+
+            r.Exit(new Vector3(0f, 4f, 12f), Vector3.down);
+
+            foreach (float z in new[] { -10f, 0f, 10f }) r.Lamp(new Vector3(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 3 (2 flips): a lava floor too wide to jump. Flip onto the white ceiling,
+        /// walk over the lava, then flip back down onto the white island with the exit.
+        /// </summary>
+        private static void CeilingBridge(Room r)
+        {
+            r.PlayerStart = new Vector3(0f, -3.1f, -15f);
+            r.PlayArea = new Bounds(Vector3.zero, new Vector3(8f, 8f, 36f));
+
+            r.Solid("Start Floor", new Vector3(0f, -4.5f, -14f), new Vector3(8f, 1f, 8f), false);   // z -18..-10
+            r.Solid("Lava Bed A", new Vector3(0f, -4.5f, -4f), new Vector3(8f, 1f, 12f), false);    // z -10..2
+            r.Solid("Island", new Vector3(0f, -4.5f, 5f), new Vector3(8f, 1f, 6f), true);           // z 2..8
+            r.Solid("Lava Bed B", new Vector3(0f, -4.5f, 13f), new Vector3(8f, 1f, 10f), false);    // z 8..18
+            r.Lava("Lava A", new Vector3(0f, -3.85f, -4f), new Vector3(8f, 0.3f, 12f));
+            r.Lava("Lava B", new Vector3(0f, -3.85f, 13f), new Vector3(8f, 0.3f, 10f));
+
+            r.Solid("Ceiling Bridge", new Vector3(0f, 4.5f, -6f), new Vector3(8f, 1f, 24f), true);  // z -18..6
+            r.Solid("Ceiling Far", new Vector3(0f, 4.5f, 12f), new Vector3(8f, 1f, 12f), false);    // z 6..18
+            r.Solid("Wall +X", new Vector3(4.5f, 0f, 0f), new Vector3(1f, 10f, 38f), false);
+            r.Solid("Wall -X", new Vector3(-4.5f, 0f, 0f), new Vector3(1f, 10f, 38f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -18.5f), new Vector3(8f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 18.5f), new Vector3(8f, 10f, 1f), false);
+
+            r.Exit(new Vector3(0f, -4f, 6f), Vector3.up);
+
+            foreach (float z in new[] { -12f, 0f, 12f }) r.Lamp(new Vector3(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 4 (3 flips): a 48 m hall over lava. The far wall is out of range (15 m) until
+        /// late. +X wall → ceiling (around the red fin) → far +Z wall, where the exit is.
+        /// </summary>
+        private static void LongHall(Room r)
+        {
+            r.PlayerStart = new Vector3(0f, -3.1f, -20f);
+            r.PlayArea = new Bounds(Vector3.zero, new Vector3(8f, 8f, 48f));
+
+            r.Solid("Start Pad", new Vector3(0f, -4.5f, -20f), new Vector3(8f, 1f, 8f), false);     // z -24..-16
+            r.Solid("Lava Bed", new Vector3(0f, -4.5f, 4f), new Vector3(8f, 1f, 40f), false);       // z -16..24
+            r.Lava("Lava", new Vector3(0f, -3.85f, 4f), new Vector3(8f, 0.3f, 40f));
+
+            r.Solid("Ceiling Near", new Vector3(0f, 4.5f, -13f), new Vector3(8f, 1f, 22f), false);  // z -24..-2
+            r.Solid("Ceiling Patch", new Vector3(0f, 4.5f, 6f), new Vector3(8f, 1f, 16f), true);    // z -2..14
+            r.Solid("Ceiling Far", new Vector3(0f, 4.5f, 19f), new Vector3(8f, 1f, 10f), false);    // z 14..24
+
+            r.Solid("Wall +X Near", new Vector3(4.5f, 0f, -19.5f), new Vector3(1f, 10f, 11f), false); // z -25..-14
+            r.Solid("Wall +X Patch", new Vector3(4.5f, 0f, -4f), new Vector3(1f, 10f, 20f), true);    // z -14..6
+            r.Solid("Wall +X Far", new Vector3(4.5f, 0f, 15.5f), new Vector3(1f, 10f, 19f), false);   // z 6..25
+            r.Solid("Wall -X", new Vector3(-4.5f, 0f, 0f), new Vector3(1f, 10f, 50f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -24.5f), new Vector3(8f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 24.5f), new Vector3(8f, 10f, 1f), true);
+
+            // Blocks walking along the +X wall; on the ceiling you can pass it at x < 1.5.
+            r.Lava("Laser Fin", new Vector3(2.75f, 0f, 7f), new Vector3(2.5f, 8f, 2f));
+
+            r.Exit(new Vector3(0f, 0f, 24f), Vector3.back);
+
+            foreach (float z in new[] { -20f, -10f, 0f, 10f, 20f }) r.Lamp(new Vector3(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 5 (2 flips): a 32 m shaft. Climb the white lower half of the +X wall (a red
+        /// band stops you at 12 m), then flip across to the white upper half of the -X wall,
+        /// which is out of range from the floor, and climb around a second band to the exit.
+        /// </summary>
+        private static void Tower(Room r)
+        {
+            r.PlayerStart = new Vector3(2f, -3.1f, 0f);
+            r.PlayArea = new Bounds(new Vector3(0f, 12f, 0f), new Vector3(8f, 32f, 8f));
+
+            r.Solid("Floor", new Vector3(0f, -4.5f, 0f), new Vector3(8f, 1f, 8f), false);
+            r.Solid("Ceiling", new Vector3(0f, 28.5f, 0f), new Vector3(8f, 1f, 8f), false);
+            r.Solid("Wall +X Low", new Vector3(4.5f, 3.5f, 0f), new Vector3(1f, 17f, 10f), true);    // y -5..12
+            r.Solid("Wall +X High", new Vector3(4.5f, 20.5f, 0f), new Vector3(1f, 17f, 10f), false); // y 12..29
+            r.Solid("Wall -X Low", new Vector3(-4.5f, 4.5f, 0f), new Vector3(1f, 19f, 10f), false);  // y -5..14
+            r.Solid("Wall -X High", new Vector3(-4.5f, 21.5f, 0f), new Vector3(1f, 15f, 10f), true); // y 14..29
+            r.Solid("Wall -Z", new Vector3(0f, 12f, -4.5f), new Vector3(8f, 34f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 12f, 4.5f), new Vector3(8f, 34f, 1f), false);
+
+            r.Lava("Band +X", new Vector3(2.75f, 13f, 0f), new Vector3(2.5f, 2f, 8f));      // full width
+            r.Lava("Band -X", new Vector3(-3.25f, 19f, -1.5f), new Vector3(1.5f, 2f, 5f));  // gap at z 1..4
+
+            r.Exit(new Vector3(-4f, 24f, 0f), Vector3.right);
+
+            foreach (float y in new[] { 0f, 8f, 16f, 24f }) r.Lamp(new Vector3(0f, y, 0f));
+        }
+
+        /// <summary>
+        /// Level 6 (2 flips): the exit hangs under a white slab over lava. Flip onto the +X
+        /// wall, walk along it until you are right under the slab, then aim at the slab's
+        /// underside so you fall up onto it. Flip from anywhere else and you land on the ceiling.
+        /// </summary>
+        private static void HangingExit(Room r)
+        {
+            r.PlayerStart = new Vector3(0f, -3.1f, -18f);
+            r.PlayArea = new Bounds(new Vector3(0f, 2f, -2f), new Vector3(8f, 12f, 36f));
+
+            r.Solid("Start Pad", new Vector3(0f, -4.5f, -17f), new Vector3(8f, 1f, 6f), false);    // z -20..-14
+            r.Solid("Lava Bed", new Vector3(0f, -4.5f, 1f), new Vector3(8f, 1f, 30f), false);      // z -14..16
+            r.Lava("Lava", new Vector3(0f, -3.85f, 1f), new Vector3(8f, 0.3f, 30f));
+            r.Solid("Ceiling", new Vector3(0f, 8.5f, -2f), new Vector3(8f, 1f, 36f), false);
+
+            r.Solid("Wall +X Near", new Vector3(4.5f, 2f, -9.5f), new Vector3(1f, 14f, 23f), true); // z -21..2
+            r.Solid("Wall +X Far", new Vector3(4.5f, 2f, 9.5f), new Vector3(1f, 14f, 15f), false); // z 2..17
+            r.Solid("Wall -X", new Vector3(-4.5f, 2f, -2f), new Vector3(1f, 14f, 38f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 2f, -20.5f), new Vector3(8f, 14f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 2f, 16.5f), new Vector3(8f, 14f, 1f), false);
+
+            r.Solid("Hanging Slab", new Vector3(0f, 0.5f, 7f), new Vector3(8f, 1f, 6f), true);     // y 0..1, z 4..10
+
+            r.Exit(new Vector3(0f, 0f, 7f), Vector3.down);
+
+            r.Lamp(new Vector3(0f, 2f, -14f));
+            r.Lamp(new Vector3(0f, 2f, -3f));
+            r.Lamp(new Vector3(0f, -2f, 7f));
+            r.Lamp(new Vector3(0f, 5f, 10f));
+        }
+
+        /// <summary>
+        /// Level 7 (3 flips): red fins cut each side wall, so you zigzag:
+        /// +X wall → across to the -X wall → back to the far part of the +X wall, where the exit is.
+        /// </summary>
+        private static void Zigzag(Room r)
+        {
+            r.PlayerStart = new Vector3(0f, -3.1f, -18f);
+            r.PlayArea = new Bounds(Vector3.zero, new Vector3(8f, 8f, 40f));
+
+            r.Solid("Start Pad", new Vector3(0f, -4.5f, -18f), new Vector3(8f, 1f, 4f), false);    // z -20..-16
+            r.Solid("Lava Bed", new Vector3(0f, -4.5f, 2f), new Vector3(8f, 1f, 36f), false);      // z -16..20
+            r.Lava("Lava", new Vector3(0f, -3.85f, 2f), new Vector3(8f, 0.3f, 36f));
+            r.Solid("Ceiling", new Vector3(0f, 4.5f, 0f), new Vector3(8f, 1f, 40f), false);
+
+            r.Solid("Wall +X Near", new Vector3(4.5f, 0f, -12.5f), new Vector3(1f, 10f, 17f), true); // z -21..-4
+            r.Solid("Wall +X Mid", new Vector3(4.5f, 0f, 1f), new Vector3(1f, 10f, 10f), false);     // z -4..6
+            r.Solid("Wall +X Far", new Vector3(4.5f, 0f, 13.5f), new Vector3(1f, 10f, 15f), true);   // z 6..21
+            r.Solid("Wall -X Near", new Vector3(-4.5f, 0f, -10.5f), new Vector3(1f, 10f, 21f), false); // z -21..0
+            r.Solid("Wall -X Mid", new Vector3(-4.5f, 0f, 4f), new Vector3(1f, 10f, 8f), true);        // z 0..8
+            r.Solid("Wall -X Far", new Vector3(-4.5f, 0f, 14.5f), new Vector3(1f, 10f, 13f), false);   // z 8..21
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -20.5f), new Vector3(8f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 20.5f), new Vector3(8f, 10f, 1f), false);
+
+            r.Lava("Fin +X", new Vector3(2.75f, 0f, 1f), new Vector3(2.5f, 8f, 2f));    // z 0..2
+            r.Lava("Fin -X", new Vector3(-2.75f, 0f, 11f), new Vector3(2.5f, 8f, 2f));  // z 10..12
+
+            r.Exit(new Vector3(4f, 0f, 16f), Vector3.left);
+
+            foreach (float z in new[] { -16f, -6f, 4f, 14f }) r.Lamp(new Vector3(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 8 (4 flips): everything at once. +X wall → ceiling (squeeze between two fins)
+        /// → -X wall (duck under the hanging fin) → far +Z wall with the exit.
+        /// </summary>
+        private static void FinalTest(Room r)
+        {
+            r.PlayerStart = new Vector3(0f, -3.1f, -20f);
+            r.PlayArea = new Bounds(new Vector3(0f, 0f, 3f), new Vector3(8f, 8f, 54f));
+
+            r.Solid("Start Pad", new Vector3(0f, -4.5f, -20f), new Vector3(8f, 1f, 8f), false);    // z -24..-16
+            r.Solid("Lava Bed", new Vector3(0f, -4.5f, 7f), new Vector3(8f, 1f, 46f), false);      // z -16..30
+            r.Lava("Lava", new Vector3(0f, -3.85f, 7f), new Vector3(8f, 0.3f, 46f));
+
+            r.Solid("Ceiling Near", new Vector3(0f, 4.5f, -12f), new Vector3(8f, 1f, 24f), false); // z -24..0
+            r.Solid("Ceiling Patch", new Vector3(0f, 4.5f, 5f), new Vector3(8f, 1f, 10f), true);   // z 0..10
+            r.Solid("Ceiling Far", new Vector3(0f, 4.5f, 20f), new Vector3(8f, 1f, 20f), false);   // z 10..30
+
+            r.Solid("Wall +X Near", new Vector3(4.5f, 0f, -19.5f), new Vector3(1f, 10f, 11f), false); // z -25..-14
+            r.Solid("Wall +X Patch", new Vector3(4.5f, 0f, -7f), new Vector3(1f, 10f, 14f), true);    // z -14..0
+            r.Solid("Wall +X Far", new Vector3(4.5f, 0f, 15.5f), new Vector3(1f, 10f, 31f), false);   // z 0..31
+            r.Solid("Wall -X Near", new Vector3(-4.5f, 0f, -8.5f), new Vector3(1f, 10f, 33f), false); // z -25..8
+            r.Solid("Wall -X Far", new Vector3(-4.5f, 0f, 19.5f), new Vector3(1f, 10f, 23f), true);   // z 8..31
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -24.5f), new Vector3(8f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 30.5f), new Vector3(8f, 10f, 1f), true);
+
+            r.Lava("Fin +X", new Vector3(2.75f, 0f, 3f), new Vector3(2.5f, 8f, 2f));         // z 2..4
+            r.Lava("Fin -X", new Vector3(-2.75f, 0f, 5f), new Vector3(2.5f, 8f, 2f));        // z 4..6
+            r.Lava("Hanging Fin", new Vector3(0f, 2.75f, 13f), new Vector3(8f, 2.5f, 2f));   // y 1.5..4, z 12..14
+
+            r.Exit(new Vector3(0f, 0f, 30f), Vector3.back);
+
+            foreach (float z in new[] { -20f, -10f, 0f, 10f, 20f, 28f }) r.Lamp(new Vector3(0f, 0f, z));
+        }
+
+        // ───────────────────────── Scene assembly ─────────────────────────
+
+        private sealed class Palette
+        {
+            public Material White, Grey, Green, Red;
+        }
+
+        private sealed class Room
+        {
+            private readonly Palette palette;
+            private readonly Transform root;
+            private readonly Transform lights;
+
+            public Vector3 PlayerStart;
+            public Bounds PlayArea;
+
+            public Room(Palette palette)
+            {
+                this.palette = palette;
+                root = new GameObject("Room").transform;
+                lights = new GameObject("Lights").transform;
+            }
+
+            public void Solid(string name, Vector3 center, Vector3 size, bool flippable)
+            {
+                var go = Cube(root, name, center, size, flippable ? palette.White : palette.Grey);
+                go.isStatic = true;
+                if (flippable) go.AddComponent<FlipSurface>();
+            }
+
+            public void Lava(string name, Vector3 center, Vector3 size)
+            {
+                var go = Cube(root, name, center, size, palette.Red);
+                go.GetComponent<BoxCollider>().isTrigger = true;
+                go.AddComponent<Hazard>();
+            }
+
+            /// <summary>Places the exit on a surface. <paramref name="up"/> is the floor's normal there.</summary>
+            public void Exit(Vector3 surfacePoint, Vector3 up)
+            {
+                var exit = new GameObject("Exit");
+                var rotation = up == Vector3.down ? Quaternion.Euler(180f, 0f, 0f) : Quaternion.FromToRotation(Vector3.up, up);
+                exit.transform.SetPositionAndRotation(surfacePoint + up * 1.25f, rotation);
+
+                var trigger = exit.AddComponent<BoxCollider>();
+                trigger.isTrigger = true;
+                trigger.size = new Vector3(1.4f, 2.5f, 1.4f);
+                exit.AddComponent<ExitDoor>();
+
+                FramePiece(exit.transform, "Post L", new Vector3(-0.75f, 0f, 0f), new Vector3(0.15f, 2.5f, 0.15f));
+                FramePiece(exit.transform, "Post R", new Vector3(0.75f, 0f, 0f), new Vector3(0.15f, 2.5f, 0.15f));
+                FramePiece(exit.transform, "Lintel", new Vector3(0f, 1.25f, 0f), new Vector3(1.65f, 0.15f, 0.15f));
+                FramePiece(exit.transform, "Threshold", new Vector3(0f, -1.22f, 0f), new Vector3(1.5f, 0.06f, 1.5f));
+            }
+
+            public void Lamp(Vector3 position)
+            {
+                var lamp = new GameObject($"Room Light {position}").AddComponent<Light>();
+                lamp.transform.SetParent(lights, false);
+                lamp.type = LightType.Point;
+                lamp.range = 14f;
+                lamp.intensity = 2.5f;
+                lamp.shadows = LightShadows.None;
+                lamp.transform.position = position;
+            }
+
+            private void FramePiece(Transform parent, string name, Vector3 localPos, Vector3 size)
+            {
+                var go = Cube(parent, name, localPos, size, palette.Green);
+                Object.DestroyImmediate(go.GetComponent<BoxCollider>());
+            }
+
+            private static GameObject Cube(Transform parent, string name, Vector3 localPos, Vector3 size, Material material)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = name;
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = localPos;
+                go.transform.localScale = size;
+                go.GetComponent<MeshRenderer>().sharedMaterial = material;
+                return go;
+            }
+        }
+
+        private static void BuildLevel(LevelDef def, Palette palette)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            BuildLighting();
+            var gravity = new GameObject("Gravity").AddComponent<GravityManager>();
+            gravity.transform.SetAsFirstSibling();
+
+            var room = new Room(palette);
+            def.Layout(room);
+
+            var (player, gun) = BuildPlayer(room.PlayerStart);
+
+            var levelGo = new GameObject("Level");
+            var manager = levelGo.AddComponent<LevelManager>();
+            var so = new SerializedObject(manager);
+            so.FindProperty("player").objectReferenceValue = player;
+            so.FindProperty("gun").objectReferenceValue = gun;
+            so.FindProperty("levelName").stringValue = def.Name;
+            so.FindProperty("targetFlips").intValue = def.TargetFlips;
+            so.FindProperty("playArea").boundsValue = room.PlayArea;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var hud = levelGo.AddComponent<PrototypeHud>();
+            Set(hud, "level", manager);
+            Set(hud, "player", player);
+            Set(hud, "gun", gun);
+
+            EditorSceneManager.SaveScene(scene, PathOf(def));
+        }
+
+        private static void BuildLighting()
+        {
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.42f, 0.43f, 0.48f);
+
+            var sun = new GameObject("Directional Light").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.intensity = 0.5f;
+            sun.shadows = LightShadows.None;
+            sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+        }
+
+        private static (PlayerController, GravityGun) BuildPlayer(Vector3 start)
+        {
+            var playerGo = new GameObject("Player") { layer = IgnoreRaycastLayer };
+            playerGo.transform.position = start;
+
+            var capsule = playerGo.AddComponent<CapsuleCollider>();
+            capsule.height = 1.8f;
+            capsule.radius = 0.4f;
+            var body = playerGo.AddComponent<Rigidbody>();
+            body.mass = 1f;
+            var player = playerGo.AddComponent<PlayerController>();
+            var gun = playerGo.AddComponent<GravityGun>();
+
+            var camGo = new GameObject("Player Camera") { tag = "MainCamera" };
+            var cam = camGo.AddComponent<Camera>();
+            cam.nearClipPlane = 0.05f;
+            cam.fieldOfView = 75f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.03f, 0.03f, 0.05f);
+            camGo.AddComponent<AudioListener>();
+            var view = camGo.AddComponent<FirstPersonCamera>();
+            camGo.transform.position = start + Vector3.up * 0.7f;
+
+            Set(player, "view", view);
+            Set(view, "player", player);
+            Set(gun, "player", player);
+            Set(gun, "view", view);
+            return (player, gun);
+        }
+
+        private static void UpdateBuildSettings()
+        {
+            var ours = Levels.Select(PathOf).ToList();
+            var others = EditorBuildSettings.scenes
+                .Where(s => !ours.Contains(s.path) && s.path != OldTestRoomPath);
+            EditorBuildSettings.scenes = ours
+                .Select(p => new EditorBuildSettingsScene(p, true))
+                .Concat(others)
+                .ToArray();
+        }
+
+        private static Material GetOrCreateMaterial(string name, Color color, Color? emission = null)
+        {
+            string path = $"{MaterialDir}/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit");
+                if (shader == null) throw new System.InvalidOperationException("URP Lit shader not found. Is URP installed?");
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.SetColor("_BaseColor", color);
+            if (emission.HasValue)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", emission.Value);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssetIfDirty(material);
+            return material;
+        }
+
+        private static void EnsureFolder(string parent, string child)
+        {
+            if (!AssetDatabase.IsValidFolder(Root)) AssetDatabase.CreateFolder("Assets", "FlipRoom");
+            if (!AssetDatabase.IsValidFolder($"{parent}/{child}")) AssetDatabase.CreateFolder(parent, child);
+        }
+
+        private static void Set(Object target, string field, Object value)
+        {
+            var so = new SerializedObject(target);
+            so.FindProperty(field).objectReferenceValue = value;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+    }
+}
