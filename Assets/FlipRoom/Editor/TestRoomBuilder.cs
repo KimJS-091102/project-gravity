@@ -63,6 +63,10 @@ namespace FlipRoom.EditorTools
             new LevelDef { File = "Level06_HangingExit", Name = "매달린 출구", TargetFlips = 2, Layout = HangingExit },
             new LevelDef { File = "Level07_Zigzag", Name = "지그재그", TargetFlips = 3, Layout = Zigzag },
             new LevelDef { File = "Level08_FinalTest", Name = "마지막 시험", TargetFlips = 4, Layout = FinalTest },
+            // World 2: boxes and pressure switches.
+            new LevelDef { File = "Level09_BoxAndDoor", Name = "상자와 문", TargetFlips = 2, Layout = BoxAndDoor },
+            new LevelDef { File = "Level10_CeilingSwitch", Name = "천장 스위치", TargetFlips = 1, Layout = CeilingSwitch },
+            new LevelDef { File = "Level11_Bridge", Name = "다리 놓기", TargetFlips = 2, Layout = Bridge },
         };
 
         private static string PathOf(LevelDef level) => $"{SceneDir}/{level.File}.unity";
@@ -84,6 +88,9 @@ namespace FlipRoom.EditorTools
                 Grey = GetOrCreateMaterial("Locked", new Color(0.28f, 0.29f, 0.32f)),
                 Green = GetOrCreateMaterial("Exit", new Color(0.2f, 0.85f, 0.4f), new Color(0.1f, 0.9f, 0.35f) * 1.5f),
                 Red = GetOrCreateMaterial("Hazard", new Color(0.9f, 0.15f, 0.1f), new Color(1f, 0.12f, 0.05f) * 1.3f),
+                Orange = GetOrCreateMaterial("Box", new Color(1f, 0.55f, 0.12f)),
+                Door = GetOrCreateMaterial("Door", new Color(0.14f, 0.15f, 0.18f)),
+                Pad = GetOrCreateMaterial("SwitchPad", new Color(0.12f, 0.3f, 0.2f), Color.black),
             };
 
             foreach (var level in Levels) BuildLevel(level, materials);
@@ -335,11 +342,111 @@ namespace FlipRoom.EditorTools
             foreach (float z in new[] { -20f, -10f, 0f, 10f, 20f, 28f }) r.Lamp(new Vector3(0f, 0f, z));
         }
 
+        /// <summary>
+        /// Level 9 (2 flips): the box sits on a shelf too high to reach. Flip onto the white +X
+        /// wall so the box falls off the shelf onto the wall, pick it up, flip back to the floor
+        /// carrying it, and drop it on the switch to open the door to the exit.
+        /// </summary>
+        private static void BoxAndDoor(Room r)
+        {
+            r.PlayerStart = new Vector3(-3f, -3.1f, -6f);
+            r.PlayArea = new Bounds(Vector3.zero, new Vector3(12f, 8f, 16f));
+
+            r.Solid("Floor", new Vector3(0f, -4.5f, 0f), new Vector3(12f, 1f, 16f), true);
+            r.Solid("Ceiling", new Vector3(0f, 4.5f, 0f), new Vector3(12f, 1f, 16f), false);
+            r.Solid("Wall +X", new Vector3(6.5f, 0f, 0f), new Vector3(1f, 10f, 18f), true);
+            r.Solid("Wall -X", new Vector3(-6.5f, 0f, 0f), new Vector3(1f, 10f, 18f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -8.5f), new Vector3(12f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 8.5f), new Vector3(12f, 10f, 1f), false);
+
+            // Partition at z = 4 with a 2 × 3 m doorway in the middle.
+            r.Solid("Partition L", new Vector3(-3.5f, 0f, 4.25f), new Vector3(5f, 8f, 0.5f), false);
+            r.Solid("Partition R", new Vector3(3.5f, 0f, 4.25f), new Vector3(5f, 8f, 0.5f), false);
+            r.Solid("Partition Top", new Vector3(0f, 1.5f, 4.25f), new Vector3(2f, 5f, 0.5f), false);
+
+            r.Solid("Shelf", new Vector3(4.5f, 1.5f, -2f), new Vector3(3f, 1f, 4f), false); // x 3..6, top at y 2
+            r.Box(new Vector3(4.5f, 2.5f, -2f));
+
+            var sw = r.Switch(new Vector3(-3f, -4f, -2f), Vector3.up);
+            r.Door("Door", new Vector3(0f, -2.5f, 4.25f), new Vector3(2f, 3f, 0.4f), new Vector3(0f, 3f, 0f), sw);
+
+            r.Exit(new Vector3(0f, -4f, 6.5f), Vector3.up);
+
+            r.Lamp(new Vector3(-2f, 0f, -4f));
+            r.Lamp(new Vector3(3f, 0f, -2f));
+            r.Lamp(new Vector3(0f, 0f, 6f));
+        }
+
+        /// <summary>
+        /// Level 10 (1 flip): the switch and the doorway are on the ceiling. Pick up the box,
+        /// flip onto the ceiling while carrying it, set it on the ceiling switch, walk through.
+        /// </summary>
+        private static void CeilingSwitch(Room r)
+        {
+            r.PlayerStart = new Vector3(-2f, -3.1f, -6f);
+            r.PlayArea = new Bounds(Vector3.zero, new Vector3(10f, 8f, 16f));
+
+            r.Solid("Floor", new Vector3(0f, -4.5f, 0f), new Vector3(10f, 1f, 16f), false);
+            r.Solid("Ceiling", new Vector3(0f, 4.5f, 0f), new Vector3(10f, 1f, 16f), true);
+            r.Solid("Wall +X", new Vector3(5.5f, 0f, 0f), new Vector3(1f, 10f, 18f), false);
+            r.Solid("Wall -X", new Vector3(-5.5f, 0f, 0f), new Vector3(1f, 10f, 18f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -8.5f), new Vector3(10f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 8.5f), new Vector3(10f, 10f, 1f), false);
+
+            // Partition at z = 4; the doorway is at the ceiling end (y 1..4).
+            r.Solid("Partition Low", new Vector3(0f, -1.5f, 4.25f), new Vector3(10f, 5f, 0.5f), false);
+            r.Solid("Partition L", new Vector3(-3f, 2.5f, 4.25f), new Vector3(4f, 3f, 0.5f), false);
+            r.Solid("Partition R", new Vector3(3f, 2.5f, 4.25f), new Vector3(4f, 3f, 0.5f), false);
+
+            r.Box(new Vector3(2f, -3.5f, -3f));
+
+            var sw = r.Switch(new Vector3(-3f, 4f, 0f), Vector3.down);
+            r.Door("Door", new Vector3(0f, 2.5f, 4.25f), new Vector3(2f, 3f, 0.4f), new Vector3(0f, -3f, 0f), sw);
+
+            r.Exit(new Vector3(0f, 4f, 6.5f), Vector3.down);
+
+            r.Lamp(new Vector3(0f, 0f, -4f));
+            r.Lamp(new Vector3(0f, 0f, 6f));
+        }
+
+        /// <summary>
+        /// Level 11 (2 flips): the switch that raises a bridge over the lava is on your side,
+        /// but the box is on the far side. Flip to the ceiling (the box falls up too), walk over,
+        /// carry it back, flip down onto the white floor and drop it on the switch.
+        /// </summary>
+        private static void Bridge(Room r)
+        {
+            r.PlayerStart = new Vector3(0f, -3.1f, -9f);
+            r.PlayArea = new Bounds(new Vector3(0f, 0f, 1f), new Vector3(8f, 8f, 26f));
+
+            r.Solid("Start Floor", new Vector3(0f, -4.5f, -7f), new Vector3(8f, 1f, 10f), true);  // z -12..-2
+            r.Solid("Lava Bed", new Vector3(0f, -4.5f, 2f), new Vector3(8f, 1f, 8f), false);      // z -2..6
+            r.Lava("Lava", new Vector3(0f, -3.925f, 2f), new Vector3(8f, 0.15f, 8f));
+            r.Solid("Far Floor", new Vector3(0f, -4.5f, 10f), new Vector3(8f, 1f, 8f), false);    // z 6..14
+
+            r.Solid("Ceiling Start", new Vector3(0f, 4.5f, -7f), new Vector3(8f, 1f, 10f), true); // z -12..-2
+            r.Solid("Ceiling Far", new Vector3(0f, 4.5f, 6f), new Vector3(8f, 1f, 16f), false);   // z -2..14
+            r.Solid("Wall +X", new Vector3(4.5f, 0f, 1f), new Vector3(1f, 10f, 28f), false);
+            r.Solid("Wall -X", new Vector3(-4.5f, 0f, 1f), new Vector3(1f, 10f, 28f), false);
+            r.Solid("Wall -Z", new Vector3(0f, 0f, -12.5f), new Vector3(8f, 10f, 1f), false);
+            r.Solid("Wall +Z", new Vector3(0f, 0f, 14.5f), new Vector3(8f, 10f, 1f), false);
+
+            r.Box(new Vector3(2f, -3.5f, 9f));
+
+            var sw = r.Switch(new Vector3(-2f, -4f, -7f), Vector3.up);
+            // Hidden in the lava bed; rises 1 m so its top (y -3.8) sits just above the lava.
+            r.Door("Bridge", new Vector3(0f, -5.05f, 2f), new Vector3(3f, 0.5f, 8f), new Vector3(0f, 1f, 0f), sw);
+
+            r.Exit(new Vector3(0f, -4f, 11f), Vector3.up);
+
+            foreach (float z in new[] { -8f, 2f, 10f }) r.Lamp(new Vector3(0f, 0f, z));
+        }
+
         // ───────────────────────── Scene assembly ─────────────────────────
 
         private sealed class Palette
         {
-            public Material White, Grey, Green, Red;
+            public Material White, Grey, Green, Red, Orange, Door, Pad;
         }
 
         private sealed class Room
@@ -390,6 +497,54 @@ namespace FlipRoom.EditorTools
                 FramePiece(exit.transform, "Threshold", new Vector3(0f, -1.22f, 0f), new Vector3(1.5f, 0.06f, 1.5f));
             }
 
+            /// <summary>A 1 m orange box that falls with gravity and can be carried.</summary>
+            public void Box(Vector3 position)
+            {
+                var go = Cube(root, "Box", position, Vector3.one, palette.Orange);
+                var body = go.AddComponent<Rigidbody>();
+                body.mass = 2f;
+                go.AddComponent<GravityBody>();
+                go.AddComponent<Grabbable>();
+            }
+
+            /// <summary>A pressure plate lying on a surface. <paramref name="up"/> is that surface's normal.</summary>
+            public PressureSwitch Switch(Vector3 surfacePoint, Vector3 up)
+            {
+                var go = new GameObject("Pressure Switch");
+                go.transform.SetParent(root, false);
+                var rotation = up == Vector3.down ? Quaternion.Euler(180f, 0f, 0f) : Quaternion.FromToRotation(Vector3.up, up);
+                go.transform.SetPositionAndRotation(surfacePoint, rotation);
+
+                // Trigger volume above the plate: whatever rests on the plate is inside it.
+                var trigger = go.AddComponent<BoxCollider>();
+                trigger.isTrigger = true;
+                trigger.center = new Vector3(0f, 0.55f, 0f);
+                trigger.size = new Vector3(1.5f, 1f, 1.5f);
+
+                var plate = Cube(go.transform, "Plate", new Vector3(0f, 0.04f, 0f), new Vector3(1.8f, 0.08f, 1.8f), palette.Grey);
+                plate.isStatic = true;
+                var pad = Cube(go.transform, "Pad", new Vector3(0f, 0.1f, 0f), new Vector3(1.3f, 0.06f, 1.3f), palette.Pad);
+                Object.DestroyImmediate(pad.GetComponent<BoxCollider>());
+
+                var sw = go.AddComponent<PressureSwitch>();
+                Set(sw, "pad", pad.GetComponent<MeshRenderer>());
+                return sw;
+            }
+
+            /// <summary>A sliding door or bridge that moves by <paramref name="openOffset"/> while its switches are pressed.</summary>
+            public void Door(string name, Vector3 center, Vector3 size, Vector3 openOffset, params PressureSwitch[] switches)
+            {
+                var go = Cube(root, name, center, size, palette.Door);
+                go.AddComponent<Rigidbody>().isKinematic = true;
+                var door = go.AddComponent<Door>();
+                var so = new SerializedObject(door);
+                so.FindProperty("openOffset").vector3Value = openOffset;
+                var list = so.FindProperty("switches");
+                list.arraySize = switches.Length;
+                for (int i = 0; i < switches.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = switches[i];
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+
             public void Lamp(Vector3 position)
             {
                 var lamp = new GameObject($"Room Light {position}").AddComponent<Light>();
@@ -430,7 +585,7 @@ namespace FlipRoom.EditorTools
             var room = new Room(palette);
             def.Layout(room);
 
-            var (player, gun) = BuildPlayer(room.PlayerStart);
+            var (player, gun, grab) = BuildPlayer(room.PlayerStart);
 
             var levelGo = new GameObject("Level");
             var manager = levelGo.AddComponent<LevelManager>();
@@ -446,6 +601,7 @@ namespace FlipRoom.EditorTools
             Set(hud, "level", manager);
             Set(hud, "player", player);
             Set(hud, "gun", gun);
+            Set(hud, "grab", grab);
 
             EditorSceneManager.SaveScene(scene, PathOf(def));
         }
@@ -462,7 +618,7 @@ namespace FlipRoom.EditorTools
             sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
         }
 
-        private static (PlayerController, GravityGun) BuildPlayer(Vector3 start)
+        private static (PlayerController, GravityGun, GrabHandler) BuildPlayer(Vector3 start)
         {
             var playerGo = new GameObject("Player") { layer = IgnoreRaycastLayer };
             playerGo.transform.position = start;
@@ -489,7 +645,11 @@ namespace FlipRoom.EditorTools
             Set(view, "player", player);
             Set(gun, "player", player);
             Set(gun, "view", view);
-            return (player, gun);
+
+            var grab = playerGo.AddComponent<GrabHandler>();
+            Set(grab, "player", player);
+            Set(grab, "view", view);
+            return (player, gun, grab);
         }
 
         private static void UpdateBuildSettings()

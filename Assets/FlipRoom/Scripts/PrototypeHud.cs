@@ -11,6 +11,7 @@ namespace FlipRoom
         [SerializeField] private LevelManager level;
         [SerializeField] private PlayerController player;
         [SerializeField] private GravityGun gun;
+        [SerializeField] private GrabHandler grab;
 
         private static readonly Color Ready = new Color(0.35f, 0.7f, 1f);
         private static readonly Color Waiting = new Color(0.55f, 0.6f, 0.7f);
@@ -18,6 +19,7 @@ namespace FlipRoom
         private GUIStyle crosshair;
         private GUIStyle text;
         private GUIStyle banner;
+        private GUIStyle small;
 
         private void OnGUI()
         {
@@ -28,6 +30,12 @@ namespace FlipRoom
             crosshair.normal.textColor = gun.Ready ? Ready : gun.Target != null ? Waiting : Color.white;
             GUI.Label(new Rect(w / 2f - 20f, h / 2f - 20f, 40f, 40f), "+", crosshair);
 
+            if (grab != null && !level.Completed)
+            {
+                string hint = grab.Held != null ? "E: 놓기" : grab.LookTarget != null ? "E: 잡기" : null;
+                if (hint != null) GUI.Label(new Rect(w / 2f - 100f, h / 2f + 18f, 200f, 24f), hint, small);
+            }
+
             string info =
                 $"레벨 {level.LevelNumber}/{Mathf.Max(level.LevelCount, level.LevelNumber)} · {level.LevelName}\n" +
                 $"중력 전환: {level.Flips}회  (목표 {level.TargetFlips}회)\n" +
@@ -36,7 +44,7 @@ namespace FlipRoom
             GUI.Box(new Rect(16f, 16f, 300f, 98f), GUIContent.none);
             GUI.Label(new Rect(28f, 22f, 280f, 92f), info, text);
 
-            const string controls = "WASD 이동 · Space 점프 · 우클릭 중력 전환 · R 다시 시작 · Esc 마우스 해제 · 빨간색 = 위험";
+            const string controls = "WASD 이동 · Space 점프 · 우클릭 중력 전환 · E 잡기/놓기 · R 다시 시작 · Esc 마우스 해제 · 빨간색 = 위험";
             GUI.Label(new Rect(16f, h - 36f, w - 32f, 24f), controls, text);
 
             if (Cursor.lockState != CursorLockMode.Locked && !level.Completed)
@@ -65,6 +73,8 @@ namespace FlipRoom
             text.normal.textColor = Color.white;
             banner = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             banner.normal.textColor = Color.white;
+            small = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            small.normal.textColor = new Color(1f, 0.7f, 0.3f);
         }
     }
 }

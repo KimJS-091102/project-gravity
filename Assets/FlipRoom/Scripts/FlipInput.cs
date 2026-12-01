@@ -17,6 +17,7 @@ namespace FlipRoom
         public readonly InputAction Restart;
         public readonly InputAction ReleaseCursor;
         public readonly InputAction Next;
+        public readonly InputAction Grab;
 
         public FlipInput()
         {
@@ -46,9 +47,12 @@ namespace FlipRoom
             Next.AddBinding("<Keyboard>/numpadEnter");
             Next.AddBinding("<Keyboard>/n");
             Next.AddBinding("<Gamepad>/start");
+
+            Grab = new InputAction("Grab", InputActionType.Button, "<Keyboard>/e");
+            Grab.AddBinding("<Gamepad>/buttonWest");
         }
 
-        private InputAction[] All => new[] { Move, LookMouse, LookStick, Jump, Flip, Restart, ReleaseCursor, Next };
+        private InputAction[] All => new[] { Move, LookMouse, LookStick, Jump, Flip, Restart, ReleaseCursor, Next, Grab };
 
         public void Enable()
         {
