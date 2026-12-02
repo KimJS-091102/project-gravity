@@ -67,6 +67,18 @@ namespace FlipRoom.EditorTools
             new LevelDef { File = "Level09_BoxAndDoor", Name = "상자와 문", TargetFlips = 2, Layout = BoxAndDoor },
             new LevelDef { File = "Level10_CeilingSwitch", Name = "천장 스위치", TargetFlips = 1, Layout = CeilingSwitch },
             new LevelDef { File = "Level11_Bridge", Name = "다리 놓기", TargetFlips = 2, Layout = Bridge },
+            // World 3: lasers and latching switches.
+            new LevelDef { File = "Level12_LaserCurtain", Name = "레이저 커튼", TargetFlips = 2, Layout = LaserCurtainLevel },
+            new LevelDef { File = "Level13_LatchDoor", Name = "잠기는 스위치", TargetFlips = 2, Layout = LatchDoor },
+            new LevelDef { File = "Level14_Chimney", Name = "높은 굴뚝", TargetFlips = 3, Layout = Chimney },
+            new LevelDef { File = "Level15_TwoBoxes", Name = "상자 두 개", TargetFlips = 4, Layout = TwoBoxes },
+            new LevelDef { File = "Level16_WallLaser", Name = "벽의 레이저", TargetFlips = 2, Layout = WallLaser },
+            // World 4: everything combined.
+            new LevelDef { File = "Level17_DecoyBridge", Name = "함정 다리", TargetFlips = 2, Layout = DecoyBridge },
+            new LevelDef { File = "Level18_ThreeKeys", Name = "세 개의 열쇠", TargetFlips = 4, Layout = ThreeKeys },
+            new LevelDef { File = "Level19_CrossedSwitches", Name = "엇갈린 스위치", TargetFlips = 4, Layout = CrossedSwitches },
+            new LevelDef { File = "Level20_TwoRooms", Name = "두 개의 방", TargetFlips = 4, Layout = TwoRooms },
+            new LevelDef { File = "Level21_FinalExperiment", Name = "최종 실험", TargetFlips = 5, Layout = FinalExperiment },
         };
 
         private static string PathOf(LevelDef level) => $"{SceneDir}/{level.File}.unity";
@@ -442,6 +454,288 @@ namespace FlipRoom.EditorTools
             foreach (float z in new[] { -8f, 2f, 10f }) r.Lamp(new Vector3(0f, 0f, z));
         }
 
+        // ───────── Worlds 3–4. Flip range is 10 m; white panels are 0.1 m thick. ─────────
+
+        private static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+
+        /// <summary>A partition across the room at z..z+0.5 with a 2 × 3 m doorway on the floor, closed by a door.</summary>
+        private static void FloorDoorway(Room r, string name, float x0, float x1, float y0, float y1, float z, params PressureSwitch[] switches)
+        {
+            r.SolidB($"{name} Wall L", V(x0, y0, z), V(-1f, y1, z + 0.5f));
+            r.SolidB($"{name} Wall R", V(1f, y0, z), V(x1, y1, z + 0.5f));
+            r.SolidB($"{name} Lintel", V(-1f, y0 + 3f, z), V(1f, y1, z + 0.5f));
+            r.DoorB($"{name} Door", V(-1f, y0, z + 0.05f), V(1f, y0 + 3f, z + 0.45f), V(0f, 3f, 0f), switches);
+        }
+
+        /// <summary>
+        /// Level 12 (2 flips): a laser curtain blocks the exit. The box that switches it off sits
+        /// on a pillar out of reach: flip onto the +X wall so it falls off, carry it back down,
+        /// and set it on the red emitter.
+        /// </summary>
+        private static void LaserCurtainLevel(Room r)
+        {
+            r.PlayerStart = V(-2f, -2.85f, -8f);
+            r.PlayArea = new Bounds(Vector3.zero, V(8f, 8f, 20f));
+            r.Shell(V(-4f, -4f, -10f), V(4f, 4f, 10f));
+            r.Panel("Floor Panel", V(-4f, -4f, -10f), V(4f, -3.9f, 10f));
+            r.Panel("Wall +X Panel", V(3.9f, -3.9f, -10f), V(4f, 4f, 10f));
+
+            r.SolidB("Pillar", V(2f, -3.9f, -6f), V(3.9f, 0f, -4f));
+            r.Box(V(2.95f, 0.5f, -5f));
+
+            var emitter = r.Emitter(V(-2f, -3.9f, -2f), Vector3.up);
+            r.Curtain("Laser Curtain", V(-4f, -4f, 2f), V(4f, 4f, 2.1f), emitter);
+
+            r.Exit(V(0f, -3.9f, 7f), Vector3.up);
+            foreach (float z in new[] { -6f, 0f, 6f }) r.Lamp(V(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 13 (2 flips): the first door opens from a yellow latching switch on the ceiling
+        /// (it stays open once pressed). The second door needs the box on its floor switch.
+        /// Box in hand → ceiling → latch → back down → carry the box through → second switch.
+        /// </summary>
+        private static void LatchDoor(Room r)
+        {
+            r.PlayerStart = V(-2f, -2.85f, -10f);
+            r.PlayArea = new Bounds(Vector3.zero, V(10f, 8f, 24f));
+            r.Shell(V(-5f, -4f, -12f), V(5f, 4f, 12f));
+            r.Panel("Floor Panel", V(-5f, -4f, -12f), V(5f, -3.9f, 0f));
+            r.Panel("Ceiling Panel", V(-5f, 3.9f, -12f), V(5f, 4f, 0f));
+
+            var latch = r.LatchSwitch(V(3f, 3.9f, -6f), Vector3.down);
+            FloorDoorway(r, "Partition 1", -5f, 5f, -4f, 4f, 0f, latch);
+
+            var plate = r.Switch(V(3f, -4f, 3f), Vector3.up);
+            FloorDoorway(r, "Partition 2", -5f, 5f, -4f, 4f, 6f, plate);
+
+            r.Box(V(-3f, -3.4f, -8f));
+            r.Exit(V(0f, -4f, 9.5f), Vector3.up);
+            foreach (float z in new[] { -8f, 3f, 9f }) r.Lamp(V(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 14 (3 flips): a 40 m chimney. Three white wall sections, each cut off at the top
+        /// by a red band, and each next one only in range from just below that band:
+        /// +X low → -X middle → +X high, where the exit is.
+        /// </summary>
+        private static void Chimney(Room r)
+        {
+            r.PlayerStart = V(0f, -2.95f, 0f);
+            r.PlayArea = new Bounds(V(0f, 16f, 0f), V(8f, 40f, 8f));
+            r.Shell(V(-4f, -4f, -4f), V(4f, 36f, 4f));
+            r.Panel("+X Low", V(3.9f, -4f, -4f), V(4f, 10f, 4f));
+            r.Panel("-X Middle", V(-4f, 12f, -4f), V(-3.9f, 24f, 4f));
+            r.Panel("+X High", V(3.9f, 22f, -4f), V(4f, 36f, 4f));
+            r.LavaB("Band +X", V(1.5f, 10f, -4f), V(3.9f, 12f, 4f));
+            r.LavaB("Band -X", V(-3.9f, 24f, -4f), V(-1.5f, 26f, 4f));
+
+            r.Exit(V(3.9f, 32f, 0f), Vector3.left);
+            for (float y = 0f; y <= 32f; y += 8f) r.Lamp(V(0f, y, 0f));
+        }
+
+        /// <summary>
+        /// Level 15 (4 flips): the door needs a box on each of two plates. One box is on a pillar
+        /// (fetch it via the +X wall), the other across the lava (fetch it via the ceiling).
+        /// Boxes fall with every flip, so the order matters: a box on a plate rises straight up
+        /// when you flip to the ceiling and drops straight back when you flip down.
+        /// </summary>
+        private static void TwoBoxes(Room r)
+        {
+            r.PlayerStart = V(-3f, -2.85f, -4f);
+            r.PlayArea = new Bounds(Vector3.zero, V(12f, 8f, 20f));
+            r.Shell(V(-6f, -4f, -10f), V(6f, 4f, 10f));
+            r.Panel("Floor Panel", V(-6f, -4f, -5.5f), V(6f, -3.9f, 2f));
+            r.Panel("Ceiling Panel", V(-6f, 3.9f, -5.5f), V(6f, 4f, 2f));
+            r.Panel("Wall +X Panel", V(5.9f, -3.9f, -5.5f), V(6f, 4f, 2f));
+            r.LavaB("Lava", V(-6f, -4f, 2f), V(6f, -3.7f, 7f));
+
+            r.SolidB("Pillar", V(4f, -3.9f, -4f), V(5.9f, 0f, -2f));
+            r.Box(V(5f, 0.5f, -3f));
+            r.Box(V(-3f, -3.5f, 8.5f));
+
+            var a = r.Switch(V(-2f, -3.9f, -2f), Vector3.up);
+            var b = r.Switch(V(2f, -3.9f, -2f), Vector3.up);
+            FloorDoorway(r, "Partition", -6f, 6f, -4f, 4f, -6f, a, b);
+
+            r.Exit(V(0f, -4f, -8f), Vector3.up);
+            foreach (float z in new[] { -8f, -2f, 5f }) r.Lamp(V(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 16 (2 flips): the emitter is on the +X wall, more than 10 m from the start, so
+        /// you go via the ceiling. The box sits across the lava and falls up with you.
+        /// Ceiling → grab the box → +X wall → box on the emitter → walk through to the exit.
+        /// </summary>
+        private static void WallLaser(Room r)
+        {
+            r.PlayerStart = V(-5f, -3f, -5f);
+            r.PlayArea = new Bounds(Vector3.zero, V(14f, 8f, 16f));
+            r.Shell(V(-7f, -4f, -8f), V(7f, 4f, 8f));
+            r.LavaB("Lava", V(-3f, -4f, -8f), V(7f, -3.7f, 8f));
+            r.SolidB("Box Stand", V(4f, -4f, -6f), V(6f, -3.5f, -4f));
+            r.Box(V(5f, -3f, -5f));
+
+            r.Panel("Ceiling Panel", V(-7f, 3.9f, -8f), V(-1f, 4f, 8f));
+            r.Panel("Wall +X Panel", V(6.9f, -4f, -8f), V(7f, 4f, 0f));
+
+            var emitter = r.Emitter(V(6.9f, 0f, -2f), Vector3.left);
+            r.Curtain("Laser Curtain", V(-7f, -4f, 2f), V(7f, 4f, 2.1f), emitter);
+
+            r.Exit(V(7f, 0f, 5f), Vector3.left);
+            r.Lamp(V(-5f, 0f, -4f));
+            r.Lamp(V(3f, 0f, -4f));
+            r.Lamp(V(3f, 0f, 5f));
+        }
+
+        /// <summary>
+        /// Level 17 (2 flips): a plate raises a bridge over the lava, but the far side has a laser
+        /// emitter that needs the same box. Using the bridge leaves the box behind. Carry the box
+        /// across on the ceiling instead and drop down on the far side.
+        /// </summary>
+        private static void DecoyBridge(Room r)
+        {
+            r.PlayerStart = V(-2f, -2.85f, -10f);
+            r.PlayArea = new Bounds(Vector3.zero, V(8f, 8f, 24f));
+            r.Shell(V(-4f, -4f, -12f), V(4f, 4f, 12f));
+            r.Panel("Start Floor", V(-4f, -4f, -12f), V(4f, -3.9f, -4f));
+            r.LavaB("Lava", V(-4f, -4f, -4f), V(4f, -3.85f, 4f));
+            r.Panel("Far Floor", V(-4f, -4f, 4f), V(4f, -3.9f, 12f));
+            r.Panel("Ceiling Panel", V(-4f, 3.9f, -12f), V(4f, 4f, 12f));
+
+            var plate = r.Switch(V(-2f, -3.9f, -8f), Vector3.up);
+            r.DoorB("Bridge", V(-1.5f, -5.3f, -4f), V(1.5f, -4.8f, 4f), V(0f, 1f, 0f), plate);
+            r.Box(V(2f, -3.4f, -8f));
+
+            var emitter = r.Emitter(V(2f, -3.9f, 5.5f), Vector3.up);
+            r.Curtain("Laser Curtain", V(-4f, -4f, 7f), V(4f, 4f, 7.1f), emitter);
+
+            r.Exit(V(0f, -3.9f, 10f), Vector3.up);
+            foreach (float z in new[] { -8f, 0f, 9f }) r.Lamp(V(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 18 (4 flips): the exit is locked in a cage on the start pad. Its door needs three
+        /// yellow latching switches: on the ceiling, on the island across the lava, and on the
+        /// +X wall. Collect all three, then come back down to the start pad.
+        /// </summary>
+        private static void ThreeKeys(Room r)
+        {
+            r.PlayerStart = V(2f, -2.85f, -4f);
+            r.PlayArea = new Bounds(V(0f, 1f, 0f), V(10f, 10f, 12f));
+            r.Shell(V(-5f, -4f, -6f), V(5f, 6f, 6f));
+            r.Panel("Start Pad", V(-5f, -4f, -6f), V(5f, -3.9f, -2f));
+            r.LavaB("Lava", V(-5f, -4f, -2f), V(5f, -3.7f, 3f));
+            r.Panel("Island", V(-5f, -4f, 3f), V(5f, -3.9f, 6f));
+            r.Panel("Ceiling Panel", V(-5f, 5.9f, -6f), V(5f, 6f, 6f));
+            r.Panel("Wall +X Panel", V(4.9f, -3.9f, -6f), V(5f, 6f, 6f));
+
+            var island = r.LatchSwitch(V(0f, -3.9f, 4.5f), Vector3.up);
+            var ceiling = r.LatchSwitch(V(-3f, 5.9f, 4f), Vector3.down);
+            var wall = r.LatchSwitch(V(4.9f, 2f, 0f), Vector3.left);
+
+            // Cage in the -X/-Z corner of the start pad.
+            r.SolidB("Cage Roof", V(-5f, -1f, -6f), V(-1f, -0.6f, -2.6f));
+            r.SolidB("Cage Wall", V(-5f, -3.9f, -3f), V(-1.4f, -1f, -2.6f));
+            r.DoorB("Cage Door", V(-1.4f, -3.9f, -6f), V(-1f, -1f, -2.6f), V(0f, 3f, 0f), island, ceiling, wall);
+            r.Exit(V(-3f, -3.9f, -4.5f), Vector3.up);
+
+            r.Lamp(V(1f, 1f, -4f));
+            r.Lamp(V(0f, 1f, 4f));
+            r.Lamp(V(-3f, -2f, -4.5f));
+        }
+
+        /// <summary>
+        /// Level 19 (4 flips): two latching switches on opposite walls open a door into the exit
+        /// room; the doorway is halfway up the +X side, so you pass it walking on the +X wall.
+        /// +X (switch 1) → -X (switch 2) → +X → through the doorway → down onto the exit floor.
+        /// </summary>
+        private static void CrossedSwitches(Room r)
+        {
+            r.PlayerStart = V(0f, -3f, -11f);
+            r.PlayArea = new Bounds(Vector3.zero, V(8f, 8f, 24f));
+            r.Shell(V(-4f, -4f, -12f), V(4f, 4f, 12f));
+            r.LavaB("Lava", V(-4f, -4f, -10f), V(4f, -3.7f, 6f));
+            r.Panel("Wall +X Panel", V(3.9f, -4f, -12f), V(4f, 4f, -6f));
+            r.Panel("Wall -X Panel", V(-4f, -4f, 0f), V(-3.9f, 4f, 4f));
+            r.Panel("Exit Floor", V(-4f, -4f, 6.5f), V(4f, -3.9f, 12f));
+
+            var s1 = r.LatchSwitch(V(3.9f, 0f, -8f), Vector3.left);
+            var s2 = r.LatchSwitch(V(-3.9f, 0f, 2f), Vector3.right);
+
+            r.SolidB("Partition", V(-4f, -4f, 6f), V(1f, 4f, 6.5f));
+            r.SolidB("Partition Low", V(1f, -4f, 6f), V(4f, -1f, 6.5f));
+            r.SolidB("Partition High", V(1f, 2f, 6f), V(4f, 4f, 6.5f));
+            r.DoorB("Door", V(1f, -1f, 6.05f), V(4f, 2f, 6.45f), V(-3f, 0f, 0f), s1, s2);
+
+            r.Exit(V(0f, -3.9f, 9.5f), Vector3.up);
+            foreach (float z in new[] { -9f, -2f, 5f, 10f }) r.Lamp(V(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 20 (4 flips): two rooms. Room 1 is a box-on-a-shelf puzzle that opens the door
+        /// (+X wall, back down, box on the plate). Room 2 is lava you cross on the ceiling.
+        /// </summary>
+        private static void TwoRooms(Room r)
+        {
+            r.PlayerStart = V(-3f, -2.85f, -10f);
+            r.PlayArea = new Bounds(V(0f, 0f, 1f), V(12f, 8f, 26f));
+            r.Shell(V(-6f, -4f, -12f), V(6f, 4f, 14f));
+
+            // Room 1
+            r.Panel("Room 1 Floor", V(-6f, -4f, -12f), V(6f, -3.9f, 0f));
+            r.Panel("Room 1 Wall +X", V(5.9f, -3.9f, -12f), V(6f, 4f, 0f));
+            r.SolidB("Shelf", V(3f, 1f, -8f), V(5.9f, 2f, -4f));
+            r.Box(V(4.5f, 2.5f, -6f));
+            var plate = r.Switch(V(-3f, -3.9f, -6f), Vector3.up);
+            FloorDoorway(r, "Partition", -6f, 6f, -4f, 4f, 0f, plate);
+
+            // Room 2
+            r.LavaB("Lava", V(-6f, -4f, 3f), V(6f, -3.7f, 9f));
+            r.Panel("Far Floor", V(-6f, -4f, 9f), V(6f, -3.9f, 14f));
+            r.Panel("Room 2 Ceiling", V(-6f, 3.9f, 0.5f), V(6f, 4f, 14f));
+
+            r.Exit(V(0f, -3.9f, 12f), Vector3.up);
+            foreach (float z in new[] { -9f, -3f, 3f, 11f }) r.Lamp(V(0f, 0f, z));
+        }
+
+        /// <summary>
+        /// Level 21 (5 flips): the box is locked in a cage that opens with two latching switches
+        /// (ceiling, island). Then the box must reach the emitter on the +X wall to switch off
+        /// the curtain in front of the exit.
+        /// Ceiling (switch) → island (switch) → ceiling → start pad (box) → +X wall (emitter).
+        /// </summary>
+        private static void FinalExperiment(Room r)
+        {
+            r.PlayerStart = V(2f, -2.85f, -8f);
+            r.PlayArea = new Bounds(V(0f, 1f, 0f), V(10f, 10f, 20f));
+            r.Shell(V(-5f, -4f, -10f), V(5f, 6f, 10f));
+            r.Panel("Start Pad", V(-5f, -4f, -10f), V(5f, -3.9f, -6f));
+            r.LavaB("Lava Near", V(-5f, -4f, -6f), V(5f, -3.7f, 2f));
+            r.Panel("Island", V(-5f, -4f, 2f), V(5f, -3.9f, 6f));
+            r.LavaB("Lava Far", V(-5f, -4f, 6f), V(5f, -3.7f, 10f));
+            r.Panel("Ceiling Panel", V(-5f, 5.9f, -10f), V(5f, 6f, 0f));
+            r.Panel("Wall +X Panel", V(4.9f, -3.9f, -2f), V(5f, 6f, 10f));
+
+            var island = r.LatchSwitch(V(2f, -3.9f, 4f), Vector3.up);
+            var ceiling = r.LatchSwitch(V(-3f, 5.9f, -2f), Vector3.down);
+
+            // Cage holding the box, in the -X/-Z corner of the start pad.
+            r.SolidB("Cage Roof", V(-5f, -2f, -10f), V(-1.6f, -1.6f, -6.6f));
+            r.SolidB("Cage Wall", V(-5f, -3.9f, -7f), V(-2f, -2f, -6.6f));
+            r.DoorB("Cage Door", V(-2f, -3.9f, -10f), V(-1.6f, -2f, -6.6f), V(0f, 2.5f, 0f), island, ceiling);
+            r.Box(V(-3.5f, -3.4f, -8.5f));
+
+            var emitter = r.Emitter(V(4.9f, 2f, 6f), Vector3.left);
+            r.Curtain("Laser Curtain", V(-5f, -4f, 7f), V(5f, 6f, 7.1f), emitter);
+            r.Exit(V(4.9f, 2f, 9f), Vector3.left);
+
+            r.Lamp(V(1f, 1f, -8f));
+            r.Lamp(V(0f, 1f, 0f));
+            r.Lamp(V(0f, 1f, 5f));
+            r.Lamp(V(2f, 2f, 9f));
+        }
+
         // ───────────────────────── Scene assembly ─────────────────────────
 
         private sealed class Palette
@@ -505,6 +799,99 @@ namespace FlipRoom.EditorTools
                 body.mass = 2f;
                 go.AddComponent<GravityBody>();
                 go.AddComponent<Grabbable>();
+            }
+
+            // ── Corner-based helpers: min/max are opposite corners of the block. ──
+
+            public void SolidB(string name, Vector3 min, Vector3 max, bool flippable = false) =>
+                Solid(name, (min + max) * 0.5f, max - min, flippable);
+
+            /// <summary>A white (flippable) panel, usually 0.1 m thick on the inside of a wall.</summary>
+            public void Panel(string name, Vector3 min, Vector3 max) => SolidB(name, min, max, true);
+
+            public void LavaB(string name, Vector3 min, Vector3 max) => Lava(name, (min + max) * 0.5f, max - min);
+
+            public void DoorB(string name, Vector3 min, Vector3 max, Vector3 openOffset, params PressureSwitch[] switches) =>
+                Door(name, (min + max) * 0.5f, max - min, openOffset, switches);
+
+            /// <summary>Grey, 1 m thick walls, floor and ceiling around the inside box min..max.</summary>
+            public void Shell(Vector3 min, Vector3 max)
+            {
+                const float t = 1f;
+                SolidB("Floor", new Vector3(min.x - t, min.y - t, min.z - t), new Vector3(max.x + t, min.y, max.z + t));
+                SolidB("Ceiling", new Vector3(min.x - t, max.y, min.z - t), new Vector3(max.x + t, max.y + t, max.z + t));
+                SolidB("Wall -X", new Vector3(min.x - t, min.y, min.z - t), new Vector3(min.x, max.y, max.z + t));
+                SolidB("Wall +X", new Vector3(max.x, min.y, min.z - t), new Vector3(max.x + t, max.y, max.z + t));
+                SolidB("Wall -Z", new Vector3(min.x, min.y, min.z - t), new Vector3(max.x, max.y, min.z));
+                SolidB("Wall +Z", new Vector3(min.x, min.y, max.z), new Vector3(max.x, max.y, max.z + t));
+            }
+
+            /// <summary>
+            /// A wall of vertical laser beams filling min..max (one axis thin), switched off
+            /// while a box covers any of the emitters.
+            /// </summary>
+            public void Curtain(string name, Vector3 min, Vector3 max, params PressureSwitch[] emitters)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(root, false);
+                var curtain = go.AddComponent<LaserCurtain>();
+
+                var beams = new GameObject("Beams");
+                beams.transform.SetParent(go.transform, false);
+                beams.transform.position = (min + max) * 0.5f;
+                var trigger = beams.AddComponent<BoxCollider>();
+                trigger.isTrigger = true;
+                trigger.size = max - min;
+                beams.AddComponent<Hazard>();
+
+                // Beams run along Y; they are spaced along the longer horizontal axis.
+                Vector3 size = max - min;
+                bool alongX = size.x >= size.z;
+                float width = alongX ? size.x : size.z;
+                int count = Mathf.Max(2, Mathf.RoundToInt(width / 0.4f));
+                for (int i = 0; i <= count; i++)
+                {
+                    float t = (float)i / count;
+                    Vector3 p = (min + max) * 0.5f;
+                    if (alongX) p.x = Mathf.Lerp(min.x + 0.05f, max.x - 0.05f, t);
+                    else p.z = Mathf.Lerp(min.z + 0.05f, max.z - 0.05f, t);
+                    var beam = Cube(beams.transform, "Beam", Vector3.zero, new Vector3(0.05f, size.y, 0.05f), palette.Red);
+                    beam.transform.position = p;
+                    Object.DestroyImmediate(beam.GetComponent<BoxCollider>());
+                }
+
+                var so = new SerializedObject(curtain);
+                so.FindProperty("beams").objectReferenceValue = beams;
+                var list = so.FindProperty("emitters");
+                list.arraySize = emitters.Length;
+                for (int i = 0; i < emitters.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = emitters[i];
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            /// <summary>A switch that stays on for good once pressed.</summary>
+            public PressureSwitch LatchSwitch(Vector3 surfacePoint, Vector3 up)
+            {
+                var sw = Switch(surfacePoint, up);
+                var so = new SerializedObject(sw);
+                so.FindProperty("latch").boolValue = true;
+                so.FindProperty("offColor").colorValue = new Color(0.35f, 0.3f, 0.1f);
+                so.ApplyModifiedPropertiesWithoutUndo();
+                return sw;
+            }
+
+            /// <summary>A laser emitter: glows red until a box rests on it. Only boxes count.</summary>
+            public PressureSwitch Emitter(Vector3 surfacePoint, Vector3 up)
+            {
+                var sw = Switch(surfacePoint, up);
+                sw.gameObject.name = "Laser Emitter";
+                var so = new SerializedObject(sw);
+                so.FindProperty("boxesOnly").boolValue = true;
+                so.FindProperty("offColor").colorValue = new Color(0.9f, 0.15f, 0.1f);
+                so.FindProperty("offEmission").colorValue = new Color(1.3f, 0.15f, 0.05f);
+                so.FindProperty("onColor").colorValue = new Color(0.2f, 0.08f, 0.08f);
+                so.FindProperty("onEmission").colorValue = Color.black;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                return sw;
             }
 
             /// <summary>A pressure plate lying on a surface. <paramref name="up"/> is that surface's normal.</summary>

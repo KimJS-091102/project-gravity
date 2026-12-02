@@ -11,10 +11,18 @@ namespace FlipRoom
     {
         [SerializeField] private PlayerController player;
         [SerializeField] private FirstPersonCamera view;
-        [SerializeField] private float range = 15f;
+        [SerializeField, Tooltip("Surfaces farther than this cannot be flipped to.")]
+        private float range = 10f;
+        [SerializeField, Tooltip("How far to look for surfaces, so the HUD can say one is out of range.")]
+        private float aimDistance = 60f;
+
+        public float Range => range;
 
         /// <summary>The surface under the crosshair that would change gravity, or null.</summary>
         public FlipSurface Target { get; private set; }
+
+        /// <summary>Distance to a flippable surface under the crosshair that is out of range, otherwise 0.</summary>
+        public float OutOfRangeDistance { get; private set; }
         public bool Ready => Target != null && player.CanFlip && !view.IsFlipping;
 
         /// <summary>Raised after each successful gravity change.</summary>
@@ -37,8 +45,9 @@ namespace FlipRoom
         private void UpdateTarget()
         {
             FlipSurface found = null;
+            OutOfRangeDistance = 0f;
             var ray = new Ray(view.transform.position, view.transform.forward);
-            if (Physics.Raycast(ray, out RaycastHit hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(ray, out RaycastHit hit, aimDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 var surface = hit.collider.GetComponentInParent<FlipSurface>();
                 if (surface != null && surface.Flippable)
@@ -46,8 +55,15 @@ namespace FlipRoom
                     Vector3 gravity = -GravityManager.SnapToAxis(hit.normal);
                     if (gravity != GravityManager.Instance.Direction)
                     {
-                        found = surface;
-                        targetGravity = gravity;
+                        if (hit.distance <= range)
+                        {
+                            found = surface;
+                            targetGravity = gravity;
+                        }
+                        else
+                        {
+                            OutOfRangeDistance = hit.distance;
+                        }
                     }
                 }
             }

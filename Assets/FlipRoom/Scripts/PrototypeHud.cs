@@ -15,6 +15,8 @@ namespace FlipRoom
 
         private static readonly Color Ready = new Color(0.35f, 0.7f, 1f);
         private static readonly Color Waiting = new Color(0.55f, 0.6f, 0.7f);
+        private static readonly Color TooFar = new Color(1f, 0.45f, 0.35f);
+        private static readonly Color GrabHint = new Color(1f, 0.7f, 0.3f);
 
         private GUIStyle crosshair;
         private GUIStyle text;
@@ -27,8 +29,17 @@ namespace FlipRoom
             float w = Screen.width, h = Screen.height;
 
             // Crosshair: blue when a flip is ready, grey-blue when aiming at a surface mid-air.
-            crosshair.normal.textColor = gun.Ready ? Ready : gun.Target != null ? Waiting : Color.white;
+            bool tooFar = gun.OutOfRangeDistance > 0f;
+            crosshair.normal.textColor = gun.Ready ? Ready : gun.Target != null ? Waiting : tooFar ? TooFar : Color.white;
             GUI.Label(new Rect(w / 2f - 20f, h / 2f - 20f, 40f, 40f), "+", crosshair);
+
+            if (tooFar && !level.Completed)
+            {
+                small.normal.textColor = TooFar;
+                GUI.Label(new Rect(w / 2f - 150f, h / 2f - 48f, 300f, 24f),
+                    $"너무 멀어요  {gun.OutOfRangeDistance:0.0}m / 최대 {gun.Range:0}m", small);
+                small.normal.textColor = GrabHint;
+            }
 
             if (grab != null && !level.Completed)
             {
@@ -74,7 +85,7 @@ namespace FlipRoom
             banner = new GUIStyle(GUI.skin.label) { fontSize = 22, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             banner.normal.textColor = Color.white;
             small = new GUIStyle(GUI.skin.label) { fontSize = 15, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            small.normal.textColor = new Color(1f, 0.7f, 0.3f);
+            small.normal.textColor = GrabHint;
         }
     }
 }

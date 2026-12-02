@@ -16,8 +16,16 @@ namespace FlipRoom
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         [SerializeField] private Renderer pad;
+        [SerializeField, Tooltip("Stays pressed for good once pressed.")]
+        private bool latch;
+        [SerializeField, Tooltip("Only boxes press it (laser emitters), not the player.")]
+        private bool boxesOnly;
         [SerializeField] private Color offColor = new Color(0.12f, 0.3f, 0.2f);
         [SerializeField] private Color onColor = new Color(0.2f, 0.95f, 0.45f);
+        [SerializeField] private Color offEmission = Color.black;
+        [SerializeField] private Color onEmission = new Color(0.3f, 1.4f, 0.7f);
+
+        public bool Latches => latch;
 
         public bool IsPressed { get; private set; }
 
@@ -41,7 +49,9 @@ namespace FlipRoom
         {
             var body = other.attachedRigidbody;
             if (body == null) return;
-            if (body.GetComponent<PlayerController>() == null && body.GetComponent<GravityBody>() == null) return;
+            bool isBox = body.GetComponent<GravityBody>() != null;
+            bool isPlayer = body.GetComponent<PlayerController>() != null;
+            if (!isBox && (boxesOnly || !isPlayer)) return;
             bodies.Add(body);
         }
 
@@ -52,6 +62,8 @@ namespace FlipRoom
 
         private void FixedUpdate()
         {
+            if (latch && IsPressed) return;
+
             bool pressed = false;
             bodies.RemoveWhere(b => b == null);
             foreach (var body in bodies)
@@ -74,7 +86,7 @@ namespace FlipRoom
             block ??= new MaterialPropertyBlock();
             pad.GetPropertyBlock(block);
             block.SetColor(BaseColorId, IsPressed ? onColor : offColor);
-            block.SetColor(EmissionColorId, IsPressed ? onColor * 1.5f : Color.black);
+            block.SetColor(EmissionColorId, IsPressed ? onEmission : offEmission);
             pad.SetPropertyBlock(block);
         }
     }

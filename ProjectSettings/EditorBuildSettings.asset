@@ -18,6 +18,57 @@ EditorBuildSettings:
     path: Assets/FlipRoom/Scenes/Level04_LongHall.unity
     guid: e0fed1bf55b2d2945be286a06359dc55
   - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level05_Tower.unity
+    guid: de463739a8434bc439d7745a716d2ebf
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level06_HangingExit.unity
+    guid: d7874b9fce10ad947bc238515fcea851
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level07_Zigzag.unity
+    guid: 650ed5ad959a3334f87d3d925a4ca3e7
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level08_FinalTest.unity
+    guid: 63597d147bfe4944abf2a35f3c4b1ffd
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level09_BoxAndDoor.unity
+    guid: effa121e54bda0a49bcf5b38bdb8b02b
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level10_CeilingSwitch.unity
+    guid: e5d76e45494de4c43bf38f3df6986783
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level11_Bridge.unity
+    guid: 312ab2056500aa04ea20218dd70def79
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level12_LaserCurtain.unity
+    guid: 789fd8726e03ceb4e9ad5715de404f1e
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level13_LatchDoor.unity
+    guid: a80a2a53e8ca3f448a9f27558e2cc0ea
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level14_Chimney.unity
+    guid: 66da9ee2011ac5042969e8874071a375
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level15_TwoBoxes.unity
+    guid: 37d6587f49da97849ae15571119391b1
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level16_WallLaser.unity
+    guid: caea36c82fd2a0045b7952c124b90a52
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level17_DecoyBridge.unity
+    guid: 21bf8daf40e4b38419a89d442c0b4c5a
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level18_ThreeKeys.unity
+    guid: c001ab7405375a4498bf1c9183e71e9f
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level19_CrossedSwitches.unity
+    guid: 90ce1b832099bf94fbd991f08feaf646
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level20_TwoRooms.unity
+    guid: 04b8cfb9218c60a4ead040b9a827d57a
+  - enabled: 1
+    path: Assets/FlipRoom/Scenes/Level21_FinalExperiment.unity
+    guid: 8d16b64e169a9c6479c53dd7e1a521e9
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
