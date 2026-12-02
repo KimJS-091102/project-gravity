@@ -12,7 +12,7 @@ namespace FlipRoom
         [SerializeField] private PlayerController player;
         [SerializeField] private FirstPersonCamera view;
         [SerializeField, Tooltip("Surfaces farther than this cannot be flipped to.")]
-        private float range = 10f;
+        private float range = 15f;
         [SerializeField, Tooltip("How far to look for surfaces, so the HUD can say one is out of range.")]
         private float aimDistance = 60f;
 
@@ -23,7 +23,9 @@ namespace FlipRoom
 
         /// <summary>Distance to a flippable surface under the crosshair that is out of range, otherwise 0.</summary>
         public float OutOfRangeDistance { get; private set; }
-        public bool Ready => Target != null && player.CanFlip && !view.IsFlipping;
+        public bool Ready => Target != null && player.CanFlip && !view.IsFlipping && HasFlipsLeft;
+
+        private static bool HasFlipsLeft => LevelManager.Instance == null || LevelManager.Instance.CanFlipMore;
 
         /// <summary>Raised after each successful gravity change.</summary>
         public event Action Flipped;

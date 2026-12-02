@@ -22,6 +22,7 @@ namespace FlipRoom
         private GUIStyle text;
         private GUIStyle banner;
         private GUIStyle small;
+        private Door[] doors;
 
         private void OnGUI()
         {
@@ -47,13 +48,29 @@ namespace FlipRoom
                 if (hint != null) GUI.Label(new Rect(w / 2f - 100f, h / 2f + 18f, 200f, 24f), hint, small);
             }
 
+            string limit = level.HasFlipLimit ? $"  · 남은 전환 {level.FlipsLeft}회" : "";
             string info =
                 $"레벨 {level.LevelNumber}/{Mathf.Max(level.LevelCount, level.LevelNumber)} · {level.LevelName}\n" +
-                $"중력 전환: {level.Flips}회  (목표 {level.TargetFlips}회)\n" +
+                $"중력 전환: {level.Flips}회  (목표 {level.TargetFlips}회){limit}\n" +
                 $"중력 방향: {GravityManager.Describe(GravityManager.Instance.Direction)}\n" +
                 $"시간: {level.ElapsedTime:0.0}초";
-            GUI.Box(new Rect(16f, 16f, 300f, 98f), GUIContent.none);
-            GUI.Label(new Rect(28f, 22f, 280f, 92f), info, text);
+            GUI.Box(new Rect(16f, 16f, 360f, 98f), GUIContent.none);
+            GUI.Label(new Rect(28f, 22f, 340f, 92f), info, text);
+
+            if (level.HasFlipLimit && level.FlipsLeft == 0 && !level.Completed)
+            {
+                small.normal.textColor = TooFar;
+                GUI.Label(new Rect(w / 2f - 150f, h / 2f - 72f, 300f, 24f), "전환 횟수를 다 썼어요 · R로 다시 시작", small);
+                small.normal.textColor = GrabHint;
+            }
+
+            doors ??= FindObjectsByType<Door>(FindObjectsSortMode.None);
+            foreach (var door in doors)
+            {
+                if (door == null || !door.CountingDown) continue;
+                GUI.Label(new Rect(0f, 120f, w, 30f), $"문이 닫히기까지 {door.TimeLeft:0.0}초", banner);
+                break;
+            }
 
             const string controls = "WASD 이동 · Space 점프 · 우클릭 중력 전환 · E 잡기/놓기 · R 다시 시작 · Esc 마우스 해제 · 빨간색 = 위험";
             GUI.Label(new Rect(16f, h - 36f, w - 32f, 24f), controls, text);

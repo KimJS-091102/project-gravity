@@ -19,6 +19,8 @@ namespace FlipRoom
         [SerializeField, Tooltip("The room's inside. Leaving it by more than the margin restarts the level.")]
         private Bounds playArea = new Bounds(Vector3.zero, new Vector3(8f, 8f, 30f));
         [SerializeField] private float outOfBoundsMargin = 4f;
+        [SerializeField, Tooltip("Hard limit on flips for this level (0 = no limit).")]
+        private int maxFlips;
 
         public int Flips { get; private set; }
         public int TargetFlips => targetFlips;
@@ -28,6 +30,10 @@ namespace FlipRoom
         public int Stars => Flips <= targetFlips ? 3 : Flips <= targetFlips + 2 ? 2 : 1;
 
         public string LevelName => levelName;
+        public int MaxFlips => maxFlips;
+        public bool HasFlipLimit => maxFlips > 0;
+        public int FlipsLeft => HasFlipLimit ? Mathf.Max(0, maxFlips - Flips) : int.MaxValue;
+        public bool CanFlipMore => !HasFlipLimit || Flips < maxFlips;
         /// <summary>1-based position in Build Settings.</summary>
         public int LevelNumber => SceneManager.GetActiveScene().buildIndex + 1;
         /// <summary>Number of Flip Room levels at the start of Build Settings.</summary>

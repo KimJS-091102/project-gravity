@@ -14,8 +14,14 @@ namespace FlipRoom
         private bool requireAll = true;
         [SerializeField] private Vector3 openOffset = new Vector3(0f, 3f, 0f);
         [SerializeField] private float speed = 6f;
+        [SerializeField, Tooltip("Timed door: stays open this many seconds after its switches are released (0 = closes at once).")]
+        private float holdOpenSeconds;
 
         public bool IsOpen { get; private set; }
+        /// <summary>Seconds left before a timed door closes, 0 when not counting down.</summary>
+        public float TimeLeft { get; private set; }
+        /// <summary>True while a timed door is open with its switches released.</summary>
+        public bool CountingDown { get; private set; }
 
         private Rigidbody body;
         private Vector3 closedPosition;
@@ -30,7 +36,22 @@ namespace FlipRoom
 
         private void FixedUpdate()
         {
-            IsOpen = Evaluate();
+            bool active = Evaluate();
+            CountingDown = !active && IsOpen && holdOpenSeconds > 0f;
+            if (active)
+            {
+                TimeLeft = holdOpenSeconds;
+                IsOpen = true;
+            }
+            else if (IsOpen && TimeLeft > 0f)
+            {
+                TimeLeft = Mathf.Max(0f, TimeLeft - Time.fixedDeltaTime);
+                IsOpen = TimeLeft > 0f;
+            }
+            else
+            {
+                IsOpen = false;
+            }
             Vector3 target = IsOpen ? closedPosition + openOffset : closedPosition;
             body.MovePosition(Vector3.MoveTowards(body.position, target, speed * Time.fixedDeltaTime));
         }

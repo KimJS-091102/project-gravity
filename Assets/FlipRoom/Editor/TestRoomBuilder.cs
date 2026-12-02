@@ -25,7 +25,7 @@ namespace FlipRoom.EditorTools
         private static void TryBuild()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
-            if (LevelBuilder.AllLevelsExist) return;
+            if (LevelBuilder.AllLevelsExist && LevelBuilder.LayoutsUpToDate) return;
             LevelBuilder.BuildAll();
         }
     }
@@ -36,7 +36,7 @@ namespace FlipRoom.EditorTools
     /// start of Build Settings so "next level" can load them by index.
     /// White = flippable, grey = not flippable, red = hazard (restarts), green = exit.
     /// </summary>
-    public static class LevelBuilder
+    public static partial class LevelBuilder
     {
         private const string Root = "Assets/FlipRoom";
         private const string SceneDir = Root + "/Scenes";
@@ -45,15 +45,29 @@ namespace FlipRoom.EditorTools
 
         private const int IgnoreRaycastLayer = 2;
 
+        /// <summary>How far the gravity gun reaches. Level layouts are spaced around this.</summary>
+        private const float FlipRange = 15f;
+
+        /// <summary>Bump when layouts change, so existing scenes are rebuilt automatically.</summary>
+        private const int LayoutVersion = 2;
+        private static string LayoutVersionKey => "FlipRoom.LayoutVersion." + Application.dataPath;
+
+        internal static bool LayoutsUpToDate => EditorPrefs.GetInt(LayoutVersionKey, 0) == LayoutVersion;
+
         private sealed class LevelDef
         {
             public string File;
             public string Name;
             public int TargetFlips;
             public System.Action<Room> Layout;
+            /// <summary>Hard flip limit (0 = none).</summary>
+            public int MaxFlips;
         }
 
-        private static readonly LevelDef[] Levels =
+        private static LevelDef[] allLevels;
+        private static LevelDef[] Levels => allLevels ??= BaseLevels.Concat(ExtraLevels).ToArray();
+
+        private static readonly LevelDef[] BaseLevels =
         {
             new LevelDef { File = "Level01_WallClimb", Name = "벽 오르기", TargetFlips = 1, Layout = WallClimb },
             new LevelDef { File = "Level02_Pit", Name = "구덩이 건너기", TargetFlips = 2, Layout = Pit },
@@ -103,11 +117,13 @@ namespace FlipRoom.EditorTools
                 Orange = GetOrCreateMaterial("Box", new Color(1f, 0.55f, 0.12f)),
                 Door = GetOrCreateMaterial("Door", new Color(0.14f, 0.15f, 0.18f)),
                 Pad = GetOrCreateMaterial("SwitchPad", new Color(0.12f, 0.3f, 0.2f), Color.black),
+                Purple = GetOrCreateMaterial("AnchoredBox", new Color(0.6f, 0.3f, 0.95f), new Color(0.25f, 0.1f, 0.45f)),
             };
 
             foreach (var level in Levels) BuildLevel(level, materials);
 
             UpdateBuildSettings();
+            EditorPrefs.SetInt(LayoutVersionKey, LayoutVersion);
 
             // The single M1 test room is now level 2; drop the old copy.
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(OldTestRoomPath) != null)
@@ -212,8 +228,8 @@ namespace FlipRoom.EditorTools
             r.Solid("Lava Bed", new Vector3(0f, -4.5f, 4f), new Vector3(8f, 1f, 40f), false);       // z -16..24
             r.Lava("Lava", new Vector3(0f, -3.85f, 4f), new Vector3(8f, 0.3f, 40f));
 
-            r.Solid("Ceiling Near", new Vector3(0f, 4.5f, -13f), new Vector3(8f, 1f, 22f), false);  // z -24..-2
-            r.Solid("Ceiling Patch", new Vector3(0f, 4.5f, 6f), new Vector3(8f, 1f, 16f), true);    // z -2..14
+            r.Solid("Ceiling Near", new Vector3(0f, 4.5f, -12f), new Vector3(8f, 1f, 24f), false);  // z -24..0
+            r.Solid("Ceiling Patch", new Vector3(0f, 4.5f, 7f), new Vector3(8f, 1f, 14f), true);    // z 0..14 (over 15 m from the start pad)
             r.Solid("Ceiling Far", new Vector3(0f, 4.5f, 19f), new Vector3(8f, 1f, 10f), false);    // z 14..24
 
             r.Solid("Wall +X Near", new Vector3(4.5f, 0f, -19.5f), new Vector3(1f, 10f, 11f), false); // z -25..-14
@@ -306,8 +322,8 @@ namespace FlipRoom.EditorTools
             r.Solid("Wall +X Near", new Vector3(4.5f, 0f, -12.5f), new Vector3(1f, 10f, 17f), true); // z -21..-4
             r.Solid("Wall +X Mid", new Vector3(4.5f, 0f, 1f), new Vector3(1f, 10f, 10f), false);     // z -4..6
             r.Solid("Wall +X Far", new Vector3(4.5f, 0f, 13.5f), new Vector3(1f, 10f, 15f), true);   // z 6..21
-            r.Solid("Wall -X Near", new Vector3(-4.5f, 0f, -10.5f), new Vector3(1f, 10f, 21f), false); // z -21..0
-            r.Solid("Wall -X Mid", new Vector3(-4.5f, 0f, 4f), new Vector3(1f, 10f, 8f), true);        // z 0..8
+            r.Solid("Wall -X Near", new Vector3(-4.5f, 0f, -9.5f), new Vector3(1f, 10f, 23f), false); // z -21..2
+            r.Solid("Wall -X Mid", new Vector3(-4.5f, 0f, 5f), new Vector3(1f, 10f, 6f), true);        // z 2..8 (over 15 m from the start pad)
             r.Solid("Wall -X Far", new Vector3(-4.5f, 0f, 14.5f), new Vector3(1f, 10f, 13f), false);   // z 8..21
             r.Solid("Wall -Z", new Vector3(0f, 0f, -20.5f), new Vector3(8f, 10f, 1f), false);
             r.Solid("Wall +Z", new Vector3(0f, 0f, 20.5f), new Vector3(8f, 10f, 1f), false);
@@ -515,24 +531,11 @@ namespace FlipRoom.EditorTools
         }
 
         /// <summary>
-        /// Level 14 (3 flips): a 40 m chimney. Three white wall sections, each cut off at the top
+        /// Level 14 (3 flips): a tall chimney. Three white wall sections, each cut off at the top
         /// by a red band, and each next one only in range from just below that band:
-        /// +X low → -X middle → +X high, where the exit is.
+        /// +X low → -X middle → +X high, where the exit is. Same as the chimney template.
         /// </summary>
-        private static void Chimney(Room r)
-        {
-            r.PlayerStart = V(0f, -2.95f, 0f);
-            r.PlayArea = new Bounds(V(0f, 16f, 0f), V(8f, 40f, 8f));
-            r.Shell(V(-4f, -4f, -4f), V(4f, 36f, 4f));
-            r.Panel("+X Low", V(3.9f, -4f, -4f), V(4f, 10f, 4f));
-            r.Panel("-X Middle", V(-4f, 12f, -4f), V(-3.9f, 24f, 4f));
-            r.Panel("+X High", V(3.9f, 22f, -4f), V(4f, 36f, 4f));
-            r.LavaB("Band +X", V(1.5f, 10f, -4f), V(3.9f, 12f, 4f));
-            r.LavaB("Band -X", V(-3.9f, 24f, -4f), V(-1.5f, 26f, 4f));
-
-            r.Exit(V(3.9f, 32f, 0f), Vector3.left);
-            for (float y = 0f; y <= 32f; y += 8f) r.Lamp(V(0f, y, 0f));
-        }
+        private static void Chimney(Room r) => Chimney(r, 3, false, false);
 
         /// <summary>
         /// Level 15 (4 flips): the door needs a box on each of two plates. One box is on a pillar
@@ -563,29 +566,30 @@ namespace FlipRoom.EditorTools
         }
 
         /// <summary>
-        /// Level 16 (2 flips): the emitter is on the +X wall, more than 10 m from the start, so
-        /// you go via the ceiling. The box sits across the lava and falls up with you.
-        /// Ceiling → grab the box → +X wall → box on the emitter → walk through to the exit.
+        /// Level 16 (2 flips): the emitter is on the +X wall, 16 m of lava away from the start
+        /// floor (out of range), so you go via the ceiling. The box sits across the lava and
+        /// falls up with you. Ceiling → grab the box → +X wall → box on the emitter → exit.
         /// </summary>
         private static void WallLaser(Room r)
         {
             r.PlayerStart = V(-5f, -3f, -5f);
-            r.PlayArea = new Bounds(Vector3.zero, V(14f, 8f, 16f));
-            r.Shell(V(-7f, -4f, -8f), V(7f, 4f, 8f));
-            r.LavaB("Lava", V(-3f, -4f, -8f), V(7f, -3.7f, 8f));
-            r.SolidB("Box Stand", V(4f, -4f, -6f), V(6f, -3.5f, -4f));
-            r.Box(V(5f, -3f, -5f));
+            r.PlayArea = new Bounds(V(3f, 0f, 0f), V(20f, 8f, 16f));
+            r.Shell(V(-7f, -4f, -8f), V(13f, 4f, 8f));
+            r.LavaB("Lava", V(-3f, -4f, -8f), V(13f, -3.7f, 8f));
+            r.SolidB("Box Stand", V(10f, -4f, -6f), V(12f, -3.5f, -4f));
+            r.Box(V(11f, -3f, -5f));
 
             r.Panel("Ceiling Panel", V(-7f, 3.9f, -8f), V(-1f, 4f, 8f));
-            r.Panel("Wall +X Panel", V(6.9f, -4f, -8f), V(7f, 4f, 0f));
+            r.Panel("Wall +X Panel", V(12.9f, -4f, -8f), V(13f, 4f, 0f));
 
-            var emitter = r.Emitter(V(6.9f, 0f, -2f), Vector3.left);
-            r.Curtain("Laser Curtain", V(-7f, -4f, 2f), V(7f, 4f, 2.1f), emitter);
+            var emitter = r.Emitter(V(12.9f, 0f, -2f), Vector3.left);
+            r.Curtain("Laser Curtain", V(-7f, -4f, 2f), V(13f, 4f, 2.1f), emitter);
 
-            r.Exit(V(7f, 0f, 5f), Vector3.left);
+            r.Exit(V(13f, 0f, 5f), Vector3.left);
             r.Lamp(V(-5f, 0f, -4f));
             r.Lamp(V(3f, 0f, -4f));
-            r.Lamp(V(3f, 0f, 5f));
+            r.Lamp(V(10f, 0f, -4f));
+            r.Lamp(V(9f, 0f, 5f));
         }
 
         /// <summary>
@@ -740,7 +744,7 @@ namespace FlipRoom.EditorTools
 
         private sealed class Palette
         {
-            public Material White, Grey, Green, Red, Orange, Door, Pad;
+            public Material White, Grey, Green, Red, Orange, Door, Pad, Purple;
         }
 
         private sealed class Room
@@ -811,7 +815,7 @@ namespace FlipRoom.EditorTools
 
             public void LavaB(string name, Vector3 min, Vector3 max) => Lava(name, (min + max) * 0.5f, max - min);
 
-            public void DoorB(string name, Vector3 min, Vector3 max, Vector3 openOffset, params PressureSwitch[] switches) =>
+            public FlipRoom.Door DoorB(string name, Vector3 min, Vector3 max, Vector3 openOffset, params PressureSwitch[] switches) =>
                 Door(name, (min + max) * 0.5f, max - min, openOffset, switches);
 
             /// <summary>Grey, 1 m thick walls, floor and ceiling around the inside box min..max.</summary>
@@ -919,17 +923,40 @@ namespace FlipRoom.EditorTools
             }
 
             /// <summary>A sliding door or bridge that moves by <paramref name="openOffset"/> while its switches are pressed.</summary>
-            public void Door(string name, Vector3 center, Vector3 size, Vector3 openOffset, params PressureSwitch[] switches)
+            public FlipRoom.Door Door(string name, Vector3 center, Vector3 size, Vector3 openOffset, params PressureSwitch[] switches)
             {
                 var go = Cube(root, name, center, size, palette.Door);
                 go.AddComponent<Rigidbody>().isKinematic = true;
-                var door = go.AddComponent<Door>();
+                var door = go.AddComponent<FlipRoom.Door>();
                 var so = new SerializedObject(door);
                 so.FindProperty("openOffset").vector3Value = openOffset;
                 var list = so.FindProperty("switches");
                 list.arraySize = switches.Length;
                 for (int i = 0; i < switches.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = switches[i];
                 so.ApplyModifiedPropertiesWithoutUndo();
+                return door;
+            }
+
+            /// <summary>Makes a door stay open for <paramref name="seconds"/> after its switches are released.</summary>
+            public void MakeTimed(FlipRoom.Door door, float seconds)
+            {
+                var so = new SerializedObject(door);
+                so.FindProperty("holdOpenSeconds").floatValue = seconds;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            /// <summary>A purple box that always falls toward <paramref name="direction"/>, whatever the room's gravity.</summary>
+            public void AnchoredBox(Vector3 position, Vector3 direction)
+            {
+                var go = Cube(root, "Anchored Box", position, Vector3.one, palette.Purple);
+                var body = go.AddComponent<Rigidbody>();
+                body.mass = 2f;
+                var gravityBody = go.AddComponent<GravityBody>();
+                var so = new SerializedObject(gravityBody);
+                so.FindProperty("anchored").boolValue = true;
+                so.FindProperty("anchorDirection").vector3Value = direction;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                go.AddComponent<Grabbable>();
             }
 
             public void Lamp(Vector3 position)
@@ -981,8 +1008,13 @@ namespace FlipRoom.EditorTools
             so.FindProperty("gun").objectReferenceValue = gun;
             so.FindProperty("levelName").stringValue = def.Name;
             so.FindProperty("targetFlips").intValue = def.TargetFlips;
+            so.FindProperty("maxFlips").intValue = def.MaxFlips;
             so.FindProperty("playArea").boundsValue = room.PlayArea;
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            var gunSo = new SerializedObject(gun);
+            gunSo.FindProperty("range").floatValue = FlipRange;
+            gunSo.ApplyModifiedPropertiesWithoutUndo();
 
             var hud = levelGo.AddComponent<PrototypeHud>();
             Set(hud, "level", manager);
