@@ -49,7 +49,7 @@ namespace FlipRoom.EditorTools
         private const float FlipRange = 15f;
 
         /// <summary>Bump when layouts change, so existing scenes are rebuilt automatically.</summary>
-        private const int LayoutVersion = 2;
+        private const int LayoutVersion = 3;
         private static string LayoutVersionKey => "FlipRoom.LayoutVersion." + Application.dataPath;
 
         internal static bool LayoutsUpToDate => EditorPrefs.GetInt(LayoutVersionKey, 0) == LayoutVersion;
@@ -653,14 +653,15 @@ namespace FlipRoom.EditorTools
         /// Level 19 (4 flips): two latching switches on opposite walls open a door into the exit
         /// room; the doorway is halfway up the +X side, so you pass it walking on the +X wall.
         /// +X (switch 1) → -X (switch 2) → +X → through the doorway → down onto the exit floor.
+        /// The start pad is 18 m from the -X panel, so you cannot go there first and save a flip.
         /// </summary>
         private static void CrossedSwitches(Room r)
         {
-            r.PlayerStart = V(0f, -3f, -11f);
-            r.PlayArea = new Bounds(Vector3.zero, V(8f, 8f, 24f));
-            r.Shell(V(-4f, -4f, -12f), V(4f, 4f, 12f));
-            r.LavaB("Lava", V(-4f, -4f, -10f), V(4f, -3.7f, 6f));
-            r.Panel("Wall +X Panel", V(3.9f, -4f, -12f), V(4f, 4f, -6f));
+            r.PlayerStart = V(0f, -3f, -19f);
+            r.PlayArea = new Bounds(V(0f, 0f, -4f), V(8f, 8f, 32f));
+            r.Shell(V(-4f, -4f, -20f), V(4f, 4f, 12f));
+            r.LavaB("Lava", V(-4f, -4f, -18f), V(4f, -3.7f, 6f));
+            r.Panel("Wall +X Panel", V(3.9f, -4f, -20f), V(4f, 4f, -6f));
             r.Panel("Wall -X Panel", V(-4f, -4f, 0f), V(-3.9f, 4f, 4f));
             r.Panel("Exit Floor", V(-4f, -4f, 6.5f), V(4f, -3.9f, 12f));
 
@@ -673,7 +674,7 @@ namespace FlipRoom.EditorTools
             r.DoorB("Door", V(1f, -1f, 6.05f), V(4f, 2f, 6.45f), V(-3f, 0f, 0f), s1, s2);
 
             r.Exit(V(0f, -3.9f, 9.5f), Vector3.up);
-            foreach (float z in new[] { -9f, -2f, 5f, 10f }) r.Lamp(V(0f, 0f, z));
+            foreach (float z in new[] { -17f, -9f, -2f, 5f, 10f }) r.Lamp(V(0f, 0f, z));
         }
 
         /// <summary>

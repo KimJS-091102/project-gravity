@@ -347,7 +347,7 @@ namespace FlipRoom.EditorTools
         }
 
         /// <summary>
-        /// Level 23 (2 flips): the door only stays open 4 seconds after you step off the ceiling
+        /// Level 23 (2 flips): the door only stays open 5 seconds after you step off the ceiling
         /// plate. Flip up, stand on the plate, flip down and run.
         /// </summary>
         private static void TimedDoor(Room r)
@@ -363,7 +363,7 @@ namespace FlipRoom.EditorTools
             r.SolidB("Partition R", V(1f, -4f, 4f), V(5f, 4f, 4.5f));
             r.SolidB("Partition Top", V(-1f, -1f, 4f), V(1f, 4f, 4.5f));
             var door = r.DoorB("Timed Door", V(-1f, -4f, 4.05f), V(1f, -1f, 4.45f), V(0f, 3f, 0f), plate);
-            r.MakeTimed(door, 4f);
+            r.MakeTimed(door, 5f);
 
             r.Exit(V(0f, -4f, 7f), Vector3.up);
             foreach (float z in new[] { -6f, 0f, 7f }) r.Lamp(V(0f, 0f, z));
